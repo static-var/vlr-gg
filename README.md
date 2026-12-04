@@ -1,12 +1,12 @@
 # Val Esports
 
-An independent, unofficial companion for competitive Valorant. Follow matches, scores, events, rankings and news, and keep your favorites together.
+An independent, unofficial companion for competitive Valorant. Follow matches, scores, events and rankings, and keep your favorites together. Free on Android and iOS.
 
 ![Val Esports previews showing match schedules, match details, favorites, events and rankings](art/valorant-esports-preview.png)
 
 Formerly **VLR.gg (Unofficial)**. The Android package remains `dev.staticvar.vlr`, so existing users can upgrade without installing a separate app.
 
-[Website](https://valorantesports.staticvar.dev/) · [Google Play](https://play.google.com/store/apps/details?id=dev.staticvar.vlr) · [Open beta](https://play.google.com/apps/testing/dev.staticvar.vlr) · [GitHub releases](https://github.com/static-var/vlr-gg/releases) · [Privacy policy](https://valorantesports.staticvar.dev/privacy/) · [Terms](https://valorantesports.staticvar.dev/terms/)
+[Website](https://valesports.app/) · [Google Play](https://play.google.com/store/apps/details?id=dev.staticvar.vlr) · [App Store](https://apps.apple.com/us/app/val-esports/id6812190518) · [Open beta](https://play.google.com/apps/testing/dev.staticvar.vlr) · [GitHub releases](https://github.com/static-var/vlr-gg/releases) · [Privacy policy](https://valesports.app/privacy/) · [Terms](https://valesports.app/terms/)
 
 [![Beta release workflow](https://github.com/static-var/vlr-gg/actions/workflows/internal_play_store_release_dispatcher.yml/badge.svg?branch=kmp)](https://github.com/static-var/vlr-gg/actions/workflows/internal_play_store_release_dispatcher.yml)
 
@@ -14,7 +14,7 @@ Formerly **VLR.gg (Unofficial)**. The Android package remains `dev.staticvar.vlr
 
 - Browse live, upcoming and completed matches, with scores, maps and match details.
 - Explore events, brackets, standings, teams and players.
-- Follow regional rankings and esports news.
+- Follow regional rankings.
 - Favorite teams, players, matches and events to personalize Home.
 - Hide scores when you want to watch without spoilers.
 - Follow favorite matches from Android and iOS home screen widgets.
@@ -25,7 +25,7 @@ Favorites and settings are stored locally. The Android rewrite migrates supporte
 
 ## Platforms and implementation
 
-The active `kmp` branch targets **Android and iOS**. Android is available through Google Play; iOS is in development and is not yet publicly released.
+The active `kmp` branch targets **Android and iOS**. Android is available on Google Play, and iOS on the App Store.
 
 The app uses Kotlin Multiplatform and Compose Multiplatform for shared application code and UI, with the Prism design system. Platform integrations include Glance widgets on Android and SwiftUI/WidgetKit widgets on iOS.
 
@@ -38,7 +38,7 @@ The current stack includes Koin, Ktor, Kotlin coroutines and serialization, SQLD
 | `androidApp` | Android application and platform integration |
 | `iosApp` | Xcode application and iOS widget extension |
 | `shared` | Application composition, navigation and dependency wiring |
-| `feature-*` | Home, matches, events, rankings, news, teams, players and settings |
+| `feature-*` | Home, matches, events, rankings, teams, players and settings |
 | `designsystem` | Prism components, themes, typography and icons |
 | `shared-ui` | UI shared across features |
 | `domain` | Domain models and repository contracts |
@@ -73,7 +73,7 @@ For iOS, open `iosApp/iosApp.xcodeproj`, select the `iosApp` scheme and an iPhon
 
 ## Releases and profiles
 
-Use the [release checklist](docs/release-checklist.md) before preparing, uploading, submitting, or publishing a release. It includes the pending App Store language setup and the checks needed for every Android and iOS release. Add languages once, then check their release notes, listing text, and assets on each release.
+Use the maintainer's release checklist (kept outside this repository) before preparing, uploading, submitting, or publishing a release. It includes the pending App Store language setup and the checks needed for every Android and iOS release. Add languages once, then check their release notes, listing text, and assets on each release.
 
 Release builds enable R8 code shrinking, obfuscation and resource shrinking. Saved Baseline and Startup Profiles are consumed during the build; R8 rewrites profile rules to match the optimized release code.
 
