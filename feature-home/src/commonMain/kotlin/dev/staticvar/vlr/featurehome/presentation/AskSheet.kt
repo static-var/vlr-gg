@@ -4,6 +4,7 @@
  */
 package dev.staticvar.vlr.featurehome.presentation
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
@@ -32,6 +33,7 @@ import dev.staticvar.designsystem.prism.Prism
 import dev.staticvar.vlr.domain.repository.AskRateLimitException
 import dev.staticvar.vlr.domain.repository.AskRepository
 import dev.staticvar.vlr.domain.repository.AskResponse
+import dev.staticvar.vlr.sharedui.spoilers.LocalSpoilerMode
 import dev.staticvar.vlr.sharedui.spoilers.SpoilerModeButton
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -84,7 +86,9 @@ internal fun AskButton(
     Text(title, maxLines = 1)
   }
 
-  var question by remember { mutableStateOf("") }
+  var draft by remember { mutableStateOf("") }
+  var followUp by remember { mutableStateOf<String?>(null) }
+  val question = followUp ?: draft
   var reply by remember { mutableStateOf<AskReply?>(null) }
   val demo = reply == AskReply.Demo
   val loading = reply == AskReply.Loading
@@ -98,7 +102,8 @@ internal fun AskButton(
     }
   }
   val edit = { text: String ->
-    question = text
+    draft = text
+    followUp = null
     reply = null
   }
   val submit = { if (canSend && reply !is AskReply.Answer) reply = AskReply.Loading }
@@ -117,7 +122,11 @@ internal fun AskButton(
     },
     paneTitle = title,
     header = {
-      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Prism.dimens.spacingS),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
         Text(
           text = if (demo) stringResource(Res.string.ask_demo_title) else title,
           modifier = Modifier.weight(1f).semantics { heading() },
@@ -125,7 +134,7 @@ internal fun AskButton(
           style = Prism.typography.sectionTitle,
         )
         val answer = (reply as? AskReply.Answer)?.response
-        if (demo || remember(answer) { answer?.needsSpoilerControl == true }) SpoilerModeButton()
+        if (demo || followUp != null || remember(answer) { answer?.needsSpoilerControl == true }) SpoilerModeButton()
       }
     },
     footer = {
@@ -151,7 +160,7 @@ internal fun AskButton(
       }
     },
   ) {
-    if (!demo) {
+    if (!demo && (followUp == null || !LocalSpoilerMode.current.enabled)) {
       AskField(question, loading, tooLong, onSend = submit, onEdit = edit)
       if (question.isBlank() && decodeSample != null && isAskDemoEnabled()) {
         val focus = LocalFocusManager.current
@@ -174,7 +183,7 @@ internal fun AskButton(
       navigate = open,
       onFollowUp = { next ->
         if (visible && reply is AskReply.Answer) {
-          question = next
+          followUp = next
           reply = AskReply.Loading
         }
       },
