@@ -42,7 +42,7 @@ class AskRepositoryTest {
         "r3":{"type":"player","player":{"id":"123"}},
         "r4":{"type":"match","id":"754739","event":{"name":"Champions"},"series":"Final",
           "date":"2026-10-17","status":"completed","team1":{"name":"T1","score":2},
-          "team2":{"name":"Paper Rex","img":"https://img.example/rex.png","score":1}},
+          "team2":{"name":"Paper Rex","img":"https://owcdn.net/img/rex.png","score":1}},
         "r5":{"type":"player","player":{"name":"something","id":"ply_1","img":"file:///private"},
           "team":{"name":"Paper Rex","id":"../team"}},
         "r6":{"type":"comparison","groups":[]}
@@ -84,7 +84,7 @@ class AskRepositoryTest {
     assertEquals("Final", match.preview.series)
     assertEquals("T1", match.preview.team1.name)
     assertEquals(2, match.preview.team1.score)
-    assertEquals("https://img.example/rex.png", match.preview.team2.img)
+    assertEquals("https://owcdn.net/img/rex.png", match.preview.team2.img)
     assertEquals(1, match.preview.team2.score)
     val player = assertIs<AskCard.Player>(result.data["r5"])
     assertEquals("ply_1", player.player.id)

@@ -55,6 +55,7 @@ kotlin {
         implementation(libs.compose.ui.tooling.preview)
         implementation(libs.coil.compose)
         implementation(libs.coil.network.ktor3)
+        implementation(libs.ktor.core)
         implementation(libs.kotlinx.datetime)
         implementation(projects.designsystem)
         api(projects.core)
@@ -66,6 +67,7 @@ kotlin {
       dependencies {
         implementation(kotlin("test"))
         implementation(libs.coroutine.test)
+        implementation(libs.ktor.mock)
       }
     }
 

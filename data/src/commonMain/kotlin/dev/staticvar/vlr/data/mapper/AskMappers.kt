@@ -24,6 +24,8 @@ import dev.staticvar.vlr.remotesource.ask.AskRefDto
 import dev.staticvar.vlr.remotesource.ask.AskResult
 import dev.staticvar.vlr.remotesource.ask.AskStandingRowDto
 import dev.staticvar.vlr.remotesource.ask.AskStatLineDto
+import io.ktor.http.URLProtocol
+import io.ktor.http.Url
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -36,7 +38,7 @@ import kotlin.time.Instant
 private val askJson = Json { ignoreUnknownKeys = true }
 private val handle = Regex("r[1-9][0-9]*")
 private val entityId = Regex("[A-Za-z0-9_-]{1,64}")
-private val imageUrl = Regex("""https://[A-Za-z0-9.-]+(?::[0-9]+)?(?:[/?#][^\s]*)?""")
+private val imageHosts = setOf("owcdn.net", "www.vlr.gg")
 private val metricKeys = setOf(
   "kills", "deaths", "assists", "acs", "adr", "kast", "rating", "first_kills",
   "wins", "losses", "points", "win_rate", "score",
@@ -121,10 +123,18 @@ private fun String.nonBlank() = trim().also { require(it.isNotEmpty()) }
 
 private fun String?.optionalText() = this?.trim()?.takeIf { it.isNotEmpty() }
 
+private fun String.trustedImageUrl(): String? {
+  if (!startsWith("https://") || any { it.isWhitespace() || it.isISOControl() || it == '\\' }) return null
+  val url = runCatching { Url(this) }.getOrNull() ?: return null
+  if (url.protocol != URLProtocol.HTTPS || url.port != 443 || url.host !in imageHosts) return null
+  if (url.user != null || url.password != null) return null
+  return url.toString()
+}
+
 private fun AskRefDto.ref() = AskRef(
   id.safeId(),
   name.nonBlank(),
-  img.stringOrNull()?.takeIf(imageUrl::matches),
+  img.stringOrNull()?.trustedImageUrl(),
   tag.optionalText(),
 )
 

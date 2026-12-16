@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,6 +36,7 @@ import dev.staticvar.designsystem.component.button.PrismButtonStyle
 import dev.staticvar.designsystem.prism.Prism
 import dev.staticvar.vlr.domain.model.AskCard
 import dev.staticvar.vlr.domain.repository.AskResponse
+import dev.staticvar.vlr.sharedui.component.common.LocalAllowImageRedirects
 import dev.staticvar.vlr.sharedui.spoilers.LocalSpoilerMode
 import org.jetbrains.compose.resources.stringResource
 import vlr.feature_home.generated.resources.Res
@@ -89,7 +91,9 @@ internal fun AskAnswer(
     val surfaces by processor.activeSurfaces.collectAsState()
     val state = surfaces.singleOrNull()?.let { observeA2uiComponentState(it) }
     if (state is A2uiComponentState.Success) {
-      A2uiComponent(state.component, modifier)
+      CompositionLocalProvider(LocalAllowImageRedirects provides false) {
+        A2uiComponent(state.component, modifier)
+      }
     } else {
       AnswerBody(prose, modifier)
     }

@@ -84,12 +84,30 @@ class AskWireTest {
   }
 
   @Test
+  fun dropsImagesOutsideTheApprovedOrigins() {
+    val origins = listOf(
+      "http://owcdn.net", "https://img.example", "https://owcdn.net.example", "https://owcdn.net:444",
+      "https://owcdn.net@example.org", "https://user@owcdn.net", "https://127.0.0.1",
+    )
+    for (origin in origins) {
+      val response = decodeAskResponse(
+        """
+          {"answer":"Red","kind":"structured","data":{
+            "r1":{"type":"team","team":{"id":"1","name":"Red","img":"$origin/img/red.png"}}
+          }}
+        """.trimIndent(),
+      )
+      assertNull(assertIs<AskCard.Team>(response.data["r1"]).team.img, origin)
+    }
+  }
+
+  @Test
   fun playerProfilesAndStatsSurviveAnInvalidTeam() {
     val result = decodeAskResponse(
       """
         {"answer":"Match stats.","kind":"structured","data":{
           "r1":{"type":"player_stats","scope":"Final","player":{"name":"A"},
-            "team":{"id":"42","name":"Red","img":"https://example.com/red.png"},"rows":[{"map":"Lotus","kills":7}]},
+            "team":{"id":"42","name":"Red","img":"https://www.vlr.gg/img/red.png"},"rows":[{"map":"Lotus","kills":7}]},
           "r2":{"type":"player_stats","scope":"Final","player":{"name":"B"},
             "team":{"id":"43"},"rows":[{"map":"Lotus","kills":9}]},
           "r3":{"type":"player","player":{"id":"5","name":"B"},"team":{"name":" "}}
@@ -98,7 +116,7 @@ class AskWireTest {
     )
     val team = assertIs<AskCard.PlayerStats>(result.data["r1"]).team
     assertEquals("42", team?.id)
-    assertEquals("https://example.com/red.png", team?.img)
+    assertEquals("https://www.vlr.gg/img/red.png", team?.img)
     val other = assertIs<AskCard.PlayerStats>(result.data["r2"])
     assertNull(other.team)
     assertEquals(9, other.rows.single().kills)
