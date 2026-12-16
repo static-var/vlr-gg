@@ -71,6 +71,7 @@ public fun HomeRoute(
   uiState: HomeUiState,
   onRefresh: () -> Unit,
   onSettings: () -> Unit,
+  onAsk: suspend (String) -> String,
   onBrowseMatches: () -> Unit,
   onBrowseEvents: () -> Unit,
   onMatchSelected: (String) -> Unit,
@@ -93,6 +94,7 @@ public fun HomeRoute(
       subtitle = stringResource(Res.string.your_favorites),
       modifier = Modifier.padding(horizontal = Prism.dimens.spacingM),
       actions = {
+        AskButton(onAsk)
         PrismIconButton(
           icon = Prism.icons.settings.unselected,
           contentDescription = stringResource(Res.string.settings),

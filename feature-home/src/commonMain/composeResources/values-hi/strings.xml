@@ -7,6 +7,7 @@
     <string name="ask_rate_limit">बहुत सारे सवाल पूछे गए हैं। थोड़ी देर बाद फिर से कोशिश करें।</string>
     <string name="ask_close">बंद करें</string>
     <string name="ask_retry">फिर से कोशिश करें</string>
+    <string name="ask_new">नया सवाल</string>
     <string name="ask_send">भेजें</string>
     <string name="ask_limit">ज़्यादा से ज़्यादा 2,000 अक्षर लिखें।</string>
     <string name="browse_events">इवेंट देखें</string>

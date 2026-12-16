@@ -44,6 +44,7 @@ internal fun HomePreview(@PreviewParameter(PrismPreviewProvider::class) variant:
       ),
       onRefresh = {},
       onSettings = {},
+      onAsk = { "Paper Rex" },
       onBrowseMatches = {},
       onBrowseEvents = {},
       onMatchSelected = {},

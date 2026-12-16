@@ -7,6 +7,7 @@
     <string name="ask_rate_limit">Too many questions. Wait a moment and try again.</string>
     <string name="ask_close">Close</string>
     <string name="ask_retry">Try again</string>
+    <string name="ask_new">New question</string>
     <string name="ask_send">Send</string>
     <string name="ask_limit">Use up to 2,000 characters.</string>
     <string name="browse_events">Browse events</string>

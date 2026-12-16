@@ -7,6 +7,7 @@
     <string name="ask_rate_limit">Çok fazla soru sordunuz. Biraz bekleyip tekrar deneyin.</string>
     <string name="ask_close">Kapat</string>
     <string name="ask_retry">Tekrar dene</string>
+    <string name="ask_new">Yeni soru</string>
     <string name="ask_send">Gönder</string>
     <string name="ask_limit">En fazla 2.000 karakter kullanın.</string>
     <string name="browse_events">Etkinliklere göz at</string>

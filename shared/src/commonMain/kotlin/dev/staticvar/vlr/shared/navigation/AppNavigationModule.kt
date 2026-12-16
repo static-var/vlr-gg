@@ -90,6 +90,7 @@ internal fun appNavigationModule(): Module = module {
           uiState = uiState,
           onRefresh = viewModel::refresh,
           onSettings = appState::showSettings,
+          onAsk = viewModel::ask,
           announcement = { WhatsNewAnnouncement(onOpen = appState::showWhatsNew) },
           onBrowseMatches = { appState.selectRoot(MATCHES_ID) },
           onBrowseEvents = { appState.selectRoot(EVENTS_ID) },
