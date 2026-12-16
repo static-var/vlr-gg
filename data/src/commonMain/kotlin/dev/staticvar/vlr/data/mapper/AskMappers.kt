@@ -87,6 +87,7 @@ private fun JsonObject.isSpoiler(encounter: Boolean = false): Boolean {
   if (hasSpoilerFlag() || resultFields.any { hasValue(it) }) return true
   if (resultLists.any { this[it].hasUnverifiedContent() }) return true
   if (this["team1"].hasScore() || this["team2"].hasScore()) return true
+  if (this["left"].hasScore() || this["right"].hasScore()) return true
   val type = this["type"].stringOrNull()
   val match = encounter || type == "match" || "team1" in this || "team2" in this
   if (match && this["status"].stringOrNull()?.toMatchStatus() != MatchStatus.UPCOMING) return true

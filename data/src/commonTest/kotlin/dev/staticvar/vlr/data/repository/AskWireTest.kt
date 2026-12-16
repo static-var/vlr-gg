@@ -71,6 +71,9 @@ class AskWireTest {
       """{"type":"unknown","lost":2}""",
       """{"type":"unknown","probability":0.7}""",
       """{"type":"unknown","kills":21}""",
+      """{"name":"Lotus","left":0,"right":null}""",
+      """{"key":"rating","right":1.25}""",
+      """{"key":"kills","left":10,"right":26}""",
       """{"type":"head_to_head","matches":[{"status":"completed","team1":{"score":2}}]}""",
       """{"type":"head_to_head","played":1,"won":2,"matches":[{"id":"7","spoiler":true}]}""",
     )
@@ -105,7 +108,9 @@ class AskWireTest {
           "r1":{"type":"match","id":"bad id","status":"TBD","team1":{"score":null},"maps":[],"current_map":null},
           "r2":{"type":"team","team":{"name":"Red"},"wins":null},
           "r3":{"type":"unknown","maps":[],"current_map":null,"rows":[],"groups":null,"won":null},
-          "r4":{"rows":null,"groups":[],"lost":null,"probability":null}
+          "r4":{"rows":null,"groups":[],"lost":null,"probability":null},
+          "r5":{"left":{"id":"1","name":"Red"},"right":{"id":"2","name":"Blue"}},
+          "r6":{"name":"Lotus","left":null,"right":null}
         }}
       """.trimIndent(),
     )
