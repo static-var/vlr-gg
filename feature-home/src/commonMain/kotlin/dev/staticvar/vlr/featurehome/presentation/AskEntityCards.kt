@@ -121,19 +121,30 @@ internal fun AskTeamCard(card: AskCard.Team, navigate: (AskDestination) -> Unit,
 internal fun AskPlayerCard(card: AskCard.Player, navigate: (AskDestination) -> Unit, modifier: Modifier = Modifier) {
   val click = card.player.id?.let { id -> { navigate(AskDestination.Player(id)) } }
   PrismCard(modifier.fillMaxWidth(), onClick = click) {
-    Profile(card.player, card.country, portrait = true)
+    val badge = card.team?.img.takeIf { card.player.img == null }
+    Profile(card.player, card.country, portrait = badge == null, image = card.player.img ?: badge)
     card.team?.let { team ->
       Column(Modifier.padding(top = Prism.dimens.spacingS)) {
-        AskTableEntity(team, team.id?.let { AskDestination.Team(it) }, navigate)
+        if (badge != null) {
+          val target = team.id?.let { AskDestination.Team(it) }
+          Text(
+            team.name,
+            Modifier.fillMaxWidth().link(target, navigate).padding(vertical = Prism.dimens.spacingS),
+            style = Prism.typography.label,
+            color = if (target == null) Prism.color.labelColor else Prism.color.accent,
+          )
+        } else {
+          AskTableEntity(team, team.id?.let { AskDestination.Team(it) }, navigate)
+        }
       }
     }
   }
 }
 
 @Composable
-private fun Profile(ref: AskRef, location: String?, portrait: Boolean) {
+private fun Profile(ref: AskRef, location: String?, portrait: Boolean, image: String? = ref.img) {
   SharedNetworkIcon(
-    imageUrl = ref.img,
+    imageUrl = image,
     contentDescription = ref.name,
     modifier = Modifier.clearAndSetSemantics {},
     size = PrismIconSize.Large,

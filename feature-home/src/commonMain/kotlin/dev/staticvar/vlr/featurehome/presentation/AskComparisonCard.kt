@@ -82,10 +82,10 @@ internal fun AskComparisonCard(
       color = Prism.color.titleColor,
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Prism.dimens.spacingS)) {
-      listOf(card.left, card.right).forEach { subject ->
+      listOf(card.left to card.leftTeam, card.right to card.rightTeam).forEach { (subject, team) ->
         when (card.subject) {
           "team" -> AskTeamCard(AskCard.Team(subject), navigate, Modifier.weight(1f))
-          "player" -> AskPlayerCard(AskCard.Player(subject), navigate, Modifier.weight(1f))
+          "player" -> AskPlayerCard(AskCard.Player(subject, team = team), navigate, Modifier.weight(1f))
         }
       }
     }

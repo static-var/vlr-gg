@@ -117,6 +117,8 @@ sealed interface AskCard {
     val right: AskRef,
     val scope: String,
     val groups: List<AskMetricGroup>,
+    val leftTeam: AskRef? = null,
+    val rightTeam: AskRef? = null,
     val matchId: String? = null,
     override val spoiler: Boolean = true,
   ) : AskCard

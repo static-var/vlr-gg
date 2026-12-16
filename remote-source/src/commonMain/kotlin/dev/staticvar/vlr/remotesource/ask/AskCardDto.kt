@@ -154,6 +154,8 @@ sealed interface AskCardDto {
     val right: AskRefDto,
     val scope: String,
     val groups: List<AskMetricGroupDto>,
+    @SerialName("left_team") val leftTeam: AskRefDto? = null,
+    @SerialName("right_team") val rightTeam: AskRefDto? = null,
     @SerialName("match_id") val matchId: String? = null,
   ) : AskCardDto
 }

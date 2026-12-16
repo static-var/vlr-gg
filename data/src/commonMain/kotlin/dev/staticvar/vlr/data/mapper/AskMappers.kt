@@ -132,6 +132,8 @@ private fun AskCardDto.toDomain(): AskCard = when (this) {
     right = right.ref(),
     scope = scope.nonBlank(),
     groups = groups.bounded(7).map { it.group() },
+    leftTeam = leftTeam?.ref(),
+    rightTeam = rightTeam?.ref(),
     matchId = matchId.safeId(),
   )
 }
