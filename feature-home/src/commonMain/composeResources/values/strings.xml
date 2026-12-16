@@ -1,8 +1,8 @@
 <resources>
+    <string name="ask_hidden">Results are hidden. Use the spoiler button to show them.</string>
     <string name="ask_title">Ask</string>
     <string name="ask_demo">Try the A2UI demo</string>
     <string name="ask_demo_title">A2UI demo · Sample match</string>
-    <string name="ask_demo_hidden">Scores are hidden. Use the eye button to show the match and player stats.</string>
     <string name="ask_hint">Ask about a team, player, match, or event</string>
     <string name="ask_example">Who is on the Paper Rex roster?</string>
     <string name="ask_loading">Looking up the answer…</string>

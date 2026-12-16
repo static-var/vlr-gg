@@ -1,4 +1,5 @@
 <resources>
+    <string name="ask_hidden">결과가 숨겨져 있습니다. 스포일러 버튼을 눌러 확인하세요.</string>
     <string name="ask_title">질문하기</string>
     <string name="ask_hint">팀, 선수, 경기 또는 이벤트에 대해 질문해 보세요</string>
     <string name="ask_example">Paper Rex 소속 선수는 누구인가요?</string>

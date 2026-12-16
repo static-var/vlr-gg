@@ -6,6 +6,9 @@ package dev.staticvar.vlr.featurehome.presentation
 
 import dev.staticvar.vlr.domain.model.AskCard
 import dev.staticvar.vlr.domain.model.AskRef
+import dev.staticvar.vlr.domain.model.MatchPreview
+import dev.staticvar.vlr.domain.model.MatchStatus
+import dev.staticvar.vlr.domain.model.TeamPreview
 import dev.staticvar.vlr.domain.repository.AskResponse
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -89,3 +92,14 @@ class AskLayoutTest {
     assertNull(response.copy(kind = "text").validatedLayout(false))
   }
 }
+
+private val demoMatch = MatchPreview(
+  id = "754736",
+  event = "Valorant Champions 2026",
+  series = "Playoffs · Upper Final",
+  status = MatchStatus.COMPLETED,
+  team1 = TeamPreview("2059", "Team Vitality", "", "https://owcdn.net/img/6466d79e1ed40.png", 1, false),
+  team2 = TeamPreview("6961", "LOUD", "", "https://owcdn.net/img/62bbec8dc1b9f.png", 2, true),
+  time = "2026-10-16T06:00:00Z",
+  eventId = "2766",
+)

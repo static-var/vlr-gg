@@ -80,6 +80,7 @@ public fun HomeRoute(
   onTeamSelected: (String) -> Unit,
   onPlayerSelected: (String) -> Unit,
   modifier: Modifier = Modifier,
+  decodeAskSample: ((String) -> AskResponse)? = null,
   announcement: @Composable () -> Unit = {},
   onEventPreviewSelected: (EventPreview) -> Unit = { onEventSelected(it.id) },
   onMatchPreviewSelected: (MatchPreview) -> Unit = { onMatchSelected(it.id) },
@@ -95,7 +96,14 @@ public fun HomeRoute(
       subtitle = stringResource(Res.string.your_favorites),
       modifier = Modifier.padding(horizontal = Prism.dimens.spacingM),
       actions = {
-        AskButton(onAsk, onMatchSelected, onPlayerSelected)
+        AskButton(onAsk, decodeAskSample) { destination ->
+          when (destination) {
+            is AskDestination.Match -> onMatchSelected(destination.id)
+            is AskDestination.Player -> onPlayerSelected(destination.id)
+            is AskDestination.Team -> onTeamSelected(destination.id)
+            is AskDestination.Event -> onEventSelected(destination.id)
+          }
+        }
         PrismIconButton(
           icon = Prism.icons.settings.unselected,
           contentDescription = stringResource(Res.string.settings),

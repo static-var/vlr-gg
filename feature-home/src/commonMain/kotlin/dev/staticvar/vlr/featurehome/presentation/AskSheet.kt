@@ -32,7 +32,6 @@ import dev.staticvar.designsystem.prism.Prism
 import dev.staticvar.vlr.domain.repository.AskRateLimitException
 import dev.staticvar.vlr.domain.repository.AskRepository
 import dev.staticvar.vlr.domain.repository.AskResponse
-import dev.staticvar.vlr.sharedui.spoilers.LocalSpoilerMode
 import dev.staticvar.vlr.sharedui.spoilers.SpoilerModeButton
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -40,7 +39,6 @@ import org.jetbrains.compose.resources.stringResource
 import vlr.feature_home.generated.resources.Res
 import vlr.feature_home.generated.resources.ask_close
 import vlr.feature_home.generated.resources.ask_demo
-import vlr.feature_home.generated.resources.ask_demo_hidden
 import vlr.feature_home.generated.resources.ask_demo_title
 import vlr.feature_home.generated.resources.ask_error
 import vlr.feature_home.generated.resources.ask_example
@@ -76,10 +74,10 @@ internal suspend fun fetchAnswer(question: String, onAsk: suspend (String) -> As
 @Composable
 internal fun AskButton(
   onAsk: suspend (String) -> AskResponse,
-  onMatchSelected: (String) -> Unit,
-  onPlayerSelected: (String) -> Unit,
+  decodeSample: ((String) -> AskResponse)?,
+  navigate: (AskDestination) -> Unit,
 ) {
-  var pendingNavigation by remember { mutableStateOf<(() -> Unit)?>(null) }
+  var pendingNavigation by remember { mutableStateOf<AskDestination?>(null) }
   var visible by remember { mutableStateOf(false) }
   val title = stringResource(Res.string.ask_title)
   PrismButton(onClick = { visible = true }, style = PrismButtonStyle.Alternate) {
@@ -93,9 +91,9 @@ internal fun AskButton(
   val tooLong = question.trim().length > AskRepository.MaxQueryLength
   val canSend = !loading && !tooLong && question.isNotBlank()
   val dismiss = { visible = false }
-  val navigate = { action: () -> Unit ->
+  val open = { destination: AskDestination ->
     if (visible) {
-      pendingNavigation = action
+      pendingNavigation = destination
       dismiss()
     }
   }
@@ -113,9 +111,9 @@ internal fun AskButton(
     onDismissRequest = dismiss,
     onCollapsed = {
       edit("")
-      val action = pendingNavigation
+      val destination = pendingNavigation
       pendingNavigation = null
-      action?.invoke()
+      destination?.let(navigate)
     },
     paneTitle = title,
     header = {
@@ -154,7 +152,7 @@ internal fun AskButton(
   ) {
     if (!demo) {
       AskField(question, loading, tooLong, onSend = submit, onEdit = edit)
-      if (question.isBlank() && isAskDemoEnabled()) {
+      if (question.isBlank() && decodeSample != null && isAskDemoEnabled()) {
         val focus = LocalFocusManager.current
         PrismButton(
           onClick = {
@@ -171,8 +169,14 @@ internal fun AskButton(
     AskStatus(
       reply,
       tooLong,
-      onMatchSelected = { id -> navigate { onMatchSelected(id) } },
-      onPlayerSelected = { id -> navigate { onPlayerSelected(id) } },
+      decodeSample,
+      navigate = open,
+      onFollowUp = { next ->
+        if (visible && reply is AskReply.Answer) {
+          question = next
+          reply = AskReply.Loading
+        }
+      },
     )
   }
 }
@@ -227,17 +231,14 @@ private fun AskField(
 private fun AskStatus(
   reply: AskReply?,
   tooLong: Boolean,
-  onMatchSelected: (String) -> Unit,
-  onPlayerSelected: (String) -> Unit,
+  decodeSample: ((String) -> AskResponse)?,
+  navigate: (AskDestination) -> Unit,
+  onFollowUp: (String) -> Unit,
 ) {
   val status = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
   when (reply) {
-    AskReply.Demo -> if (LocalSpoilerMode.current.enabled) {
-      Text(stringResource(Res.string.ask_demo_hidden), status, style = Prism.typography.bodyLarge)
-    } else {
-      AskDemo(onMatchSelected, onPlayerSelected)
-    }
-    is AskReply.Answer -> AskAnswer(reply.response, onMatchSelected, status)
+    AskReply.Demo -> decodeSample?.let { AskDemo(it, navigate) }
+    is AskReply.Answer -> AskAnswer(reply.response, navigate, onFollowUp, status)
     AskReply.Loading -> Text(stringResource(Res.string.ask_loading), status, style = Prism.typography.bodySmall)
     AskReply.Failed -> AskError(stringResource(Res.string.ask_error), status)
     AskReply.RateLimited -> AskError(stringResource(Res.string.ask_rate_limit), status)

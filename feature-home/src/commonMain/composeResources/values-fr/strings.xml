@@ -1,4 +1,5 @@
 <resources>
+    <string name="ask_hidden">Résultats masqués. Appuyez sur le bouton anti-spoiler pour les afficher.</string>
     <string name="ask_title">Demander</string>
     <string name="ask_hint">Posez une question sur une équipe, un joueur, un match ou un événement</string>
     <string name="ask_example">Qui joue dans l’équipe Paper Rex ?</string>

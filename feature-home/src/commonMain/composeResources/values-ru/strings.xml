@@ -1,4 +1,5 @@
 <resources>
+    <string name="ask_hidden">Результаты скрыты. Нажмите кнопку спойлеров, чтобы показать их.</string>
     <string name="ask_title">Спросить</string>
     <string name="ask_hint">Спросите о команде, игроке, матче или турнире</string>
     <string name="ask_example">Кто входит в состав Paper Rex?</string>

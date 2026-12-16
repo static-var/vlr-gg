@@ -1,4 +1,5 @@
 <resources>
+    <string name="ask_hidden">Ergebnisse ausgeblendet. Tippe zum Anzeigen auf die Spoiler-Schaltfläche.</string>
     <string name="ask_title">Fragen</string>
     <string name="ask_hint">Frag nach einem Team, Spieler, Match oder Event</string>
     <string name="ask_example">Wer spielt für Paper Rex?</string>

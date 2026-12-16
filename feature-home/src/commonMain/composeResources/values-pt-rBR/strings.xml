@@ -1,4 +1,5 @@
 <resources>
+    <string name="ask_hidden">Resultados ocultos. Use o botão de spoilers para exibi-los.</string>
     <string name="ask_title">Perguntar</string>
     <string name="ask_hint">Pergunte sobre um time, jogador, partida ou evento</string>
     <string name="ask_example">Quem faz parte do elenco da Paper Rex?</string>

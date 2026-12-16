@@ -1,4 +1,5 @@
 <resources>
+    <string name="ask_hidden">नतीजे छिपे हैं। देखने के लिए स्पॉइलर बटन दबाएँ।</string>
     <string name="ask_title">पूछें</string>
     <string name="ask_hint">किसी टीम, खिलाड़ी, मैच या इवेंट के बारे में पूछें</string>
     <string name="ask_example">Paper Rex की टीम में कौन-कौन से खिलाड़ी हैं?</string>
