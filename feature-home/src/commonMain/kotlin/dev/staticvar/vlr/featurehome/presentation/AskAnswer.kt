@@ -27,6 +27,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import dev.staticvar.designsystem.component.button.PrismButton
 import dev.staticvar.designsystem.component.button.PrismButtonStyle
 import dev.staticvar.designsystem.prism.Prism
@@ -47,6 +50,11 @@ internal sealed interface AskDestination {
 internal val AskResponse.hasResults: Boolean
   get() = answerContainsSpoilers || data.values.any { it.spoiler }
 
+internal val AskResponse.needsSpoilerControl: Boolean
+  get() = hasResults || validatedLayout(false)?.components?.any { it.type == "FollowUp" } == true
+
+private val announceAnswer = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+
 @Composable
 internal fun AskAnswer(
   response: AskResponse,
@@ -56,11 +64,11 @@ internal fun AskAnswer(
 ) {
   val select by rememberUpdatedState(navigate)
   val follow by rememberUpdatedState(onFollowUp)
-  val hidden = LocalSpoilerMode.current.enabled && response.hasResults
-  val prose = if (hidden) stringResource(Res.string.ask_hidden) else response.text
-  val layout = remember(response, hidden) { response.validatedLayout(hidden) }
+  val hideSpoilers = LocalSpoilerMode.current.enabled
+  val prose = if (hideSpoilers && response.hasResults) stringResource(Res.string.ask_hidden) else response.text
+  val layout = remember(response, hideSpoilers) { response.validatedLayout(hideSpoilers) }
   if (layout == null) {
-    AnswerBody(prose, modifier)
+    AnswerBody(prose, modifier.then(announceAnswer))
     return
   }
   val processor = remember(response, prose, layout) {
@@ -158,7 +166,7 @@ private class AnswerText(private val answer: String) : A2uiComponent {
 
   @Composable
   override fun A2uiComponentScope.Content(properties: A2uiComponentProperties, modifier: Modifier) {
-    AnswerBody(answer, modifier)
+    AnswerBody(answer, modifier.then(announceAnswer))
   }
 }
 

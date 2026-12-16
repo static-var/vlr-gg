@@ -124,7 +124,8 @@ internal fun AskButton(
           color = Prism.color.titleColor,
           style = Prism.typography.sectionTitle,
         )
-        if (demo || (reply as? AskReply.Answer)?.response?.hasResults == true) SpoilerModeButton()
+        val answer = (reply as? AskReply.Answer)?.response
+        if (demo || remember(answer) { answer?.needsSpoilerControl == true }) SpoilerModeButton()
       }
     },
     footer = {
@@ -238,7 +239,7 @@ private fun AskStatus(
   val status = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
   when (reply) {
     AskReply.Demo -> decodeSample?.let { AskDemo(it, navigate) }
-    is AskReply.Answer -> AskAnswer(reply.response, navigate, onFollowUp, status)
+    is AskReply.Answer -> AskAnswer(reply.response, navigate, onFollowUp)
     AskReply.Loading -> Text(stringResource(Res.string.ask_loading), status, style = Prism.typography.bodySmall)
     AskReply.Failed -> AskError(stringResource(Res.string.ask_error), status)
     AskReply.RateLimited -> AskError(stringResource(Res.string.ask_rate_limit), status)

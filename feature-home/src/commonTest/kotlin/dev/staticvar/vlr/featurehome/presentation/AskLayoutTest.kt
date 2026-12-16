@@ -12,8 +12,10 @@ import dev.staticvar.vlr.domain.model.TeamPreview
 import dev.staticvar.vlr.domain.repository.AskResponse
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class AskLayoutTest {
   private val create =
@@ -55,6 +57,26 @@ class AskLayoutTest {
     val hidden = assertNotNull(response.validatedLayout(true)).components.associateBy { it.id }
     assertEquals(listOf("vit", "match", "prose"), hidden.getValue("root").properties["children"])
     assertEquals(setOf("vit", "match", "prose", "root"), hidden.keys)
+  }
+
+  @Test
+  fun safeAnswerCanStillHaveASpoilerInItsFollowUp() {
+    val response = answer(
+      """
+      {"id":"root","component":"Answer","children":["event","prose","next"]},
+      {"id":"event","component":"Event","ref":"r1"},
+      {"id":"prose","component":"Prose"},
+      {"id":"next","component":"FollowUp","question":"How did LOUD win the final?"}
+      """.trimIndent(),
+    ).copy(
+      text = "Champions took place in October.",
+      data = mapOf("r1" to AskCard.Event(AskRef("2766", "Champions"))),
+    )
+
+    assertFalse(response.hasResults)
+    assertTrue(response.needsSpoilerControl)
+    val hidden = assertNotNull(response.validatedLayout(hideSpoilers = true))
+    assertEquals(listOf("event", "prose", "root"), hidden.components.map { it.id })
   }
 
   @Test
