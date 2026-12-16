@@ -9,6 +9,7 @@ import dev.staticvar.vlr.data.readFixture
 import dev.staticvar.vlr.domain.model.AskCard
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -48,7 +49,16 @@ class AskWireTest {
   @Test
   fun rejectedCardStillProtectsTheFallbackAnswer() {
     val cards = listOf(
-      """{"type":"match","spoiler":true,"id":"invalid link"}""",
+      """{"type":"match","spoiler":true,"status":"upcoming","id":"invalid link"}""",
+      """{"type":"match","id":"bad id","status":"completed","event":{"name":"Open"},
+          "team1":{"name":"Red","score":2},"team2":{"name":"Blue","score":1}}""",
+      """{"type":"match","status":"final","spoiler":false}""",
+      """{"type":"match","status":"upcoming","team2":{"score":0}}""",
+      """{"type":"match","status":"upcoming","current_map":{"name":"Lotus"}}""",
+      """{"type":"match","status":"upcoming","maps":[{"name":"Bind","left":13}]}""",
+      """{"type":"team","team":{"name":"Red"},"wins":2}""",
+      """{"type":"rankings","rows":[]}""",
+      """{"type":"head_to_head","matches":[{"status":"completed","team1":{"score":2}}]}""",
       """{"type":"head_to_head","played":1,"won":2,"matches":[{"id":"7","spoiler":true}]}""",
     )
     for (card in cards) {
@@ -56,8 +66,22 @@ class AskWireTest {
         """{"answer":"Red won.","answer_contains_spoilers":false,"kind":"structured","data":{"r1":$card}}""",
       )
       assertTrue(response.data.isEmpty())
-      assertTrue(response.answerContainsSpoilers)
+      assertTrue(response.answerContainsSpoilers, card)
     }
+  }
+
+  @Test
+  fun rejectedUpcomingMatchWithoutResultsKeepsTheScheduleVisible() {
+    val response = decodeAskResponse(
+      """
+        {"answer":"Tomorrow.","kind":"structured","data":{
+          "r1":{"type":"match","id":"bad id","status":"TBD","team1":{"score":null},"maps":[],"current_map":null},
+          "r2":{"type":"team","team":{"name":"Red"},"wins":null}
+        }}
+      """.trimIndent(),
+    )
+    assertTrue(response.data.isEmpty())
+    assertFalse(response.answerContainsSpoilers)
   }
 
   @Test

@@ -30,6 +30,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -51,27 +52,42 @@ internal fun AskResult.Answer.toAskResponse(): AskResponse {
   val answer = text.trim()
   check(answer.isNotEmpty()) { "Empty Ask answer" }
   val mode = kind.takeIf { it == "structured" || it == "generative" } ?: "text"
-  val cards = if (mode == "text") emptyMap() else data.decodeCards()
+  val hideResults = answerContainsSpoilers || data.containsSpoilers()
   return AskResponse(
     text = answer,
     kind = mode,
-    answerContainsSpoilers = answerContainsSpoilers || data.containsSpoilerFlag(),
-    data = cards,
+    answerContainsSpoilers = hideResults,
+    data = if (mode == "text") emptyMap() else data.decodeCards(),
     messages = if (mode == "text") emptyList() else messages.decodeMessages(),
     asOf = asOf,
   )
 }
 
 // A rejected card or encounter can still disclose a result in the fallback text.
-private fun JsonElement?.containsSpoilerFlag(): Boolean {
+private fun JsonElement?.containsSpoilers(): Boolean {
   val records = this as? JsonObject ?: return false
-  val flagged = JsonPrimitive(true)
   return records.values.any { value ->
     val card = value as? JsonObject ?: return@any false
     val matches = card["matches"] as? JsonArray
-    card["spoiler"] == flagged || matches?.any { (it as? JsonObject)?.get("spoiler") == flagged } == true
+    card.isSpoiler() || matches?.any { it is JsonObject && it.isSpoiler(encounter = true) } == true
   }
 }
+
+private fun JsonObject.isSpoiler(encounter: Boolean = false): Boolean {
+  if (this["spoiler"] == JsonPrimitive(true)) return true
+  val type = if (encounter) "match" else this["type"].stringOrNull()
+  return when (type) {
+    "match" -> this["status"].stringOrNull()?.toMatchStatus() != MatchStatus.UPCOMING ||
+      (this["team1"] as? JsonObject)?.hasValue("score") == true ||
+      (this["team2"] as? JsonObject)?.hasValue("score") == true ||
+      hasValue("current_map") || (this["maps"] as? JsonArray)?.isNotEmpty() == true
+    "team" -> hasValue("world_rank") || hasValue("region_rank") || hasValue("wins") || hasValue("losses")
+    "rankings", "standings", "head_to_head", "player_stats", "comparison" -> true
+    else -> false
+  }
+}
+
+private fun JsonObject.hasValue(key: String): Boolean = key in this && this[key] != JsonNull
 
 private fun JsonElement?.decodeCards(): Map<String, AskCard> {
   val records = this as? JsonObject ?: return emptyMap()
