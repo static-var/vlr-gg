@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import dev.staticvar.designsystem.component.card.PrismCard
 import dev.staticvar.designsystem.component.icon.PrismIconSize
@@ -32,15 +33,18 @@ import dev.staticvar.vlr.sharedui.component.common.SharedNetworkIcon
 import dev.staticvar.vlr.sharedui.component.event.WithoutEventTransitions
 import dev.staticvar.vlr.sharedui.component.event.overview.EventPreviewItem
 import dev.staticvar.vlr.sharedui.component.match.overview.MatchPreviewSheetItem
+import dev.staticvar.vlr.sharedui.component.match.overview.showSecondTeamFirst
 import dev.staticvar.vlr.sharedui.spoilers.LocalSpoilerMode
 import org.jetbrains.compose.resources.stringResource
 import vlr.feature_home.generated.resources.Res
+import vlr.feature_home.generated.resources.ask_compare_description
 import vlr.feature_home.generated.resources.ask_current_roster
 import vlr.feature_home.generated.resources.ask_event
 import vlr.feature_home.generated.resources.ask_lineup
 import vlr.feature_home.generated.resources.ask_record
 import vlr.feature_home.generated.resources.ask_region_rank
 import vlr.feature_home.generated.resources.ask_rounds
+import vlr.feature_home.generated.resources.ask_stat_unavailable
 import vlr.feature_home.generated.resources.ask_world_rank
 
 @Composable
@@ -49,18 +53,37 @@ internal fun AskMatchCard(card: AskCard.Match, navigate: (AskDestination) -> Uni
   Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Prism.dimens.spacingS)) {
     MatchPreviewSheetItem(match, onClick = { navigate(AskDestination.Match(match.id)) }, date = card.date)
     if (card.maps.isNotEmpty() && !LocalSpoilerMode.current.enabled) {
-      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        MapTeam(match.team1, navigate, TextAlign.Start, Modifier.weight(1f))
+      val reversed = match.showSecondTeamFirst(spoilersHidden = false)
+      val leftTeam = if (reversed) match.team2 else match.team1
+      val rightTeam = if (reversed) match.team1 else match.team2
+      Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Prism.dimens.spacingS),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        MapTeam(leftTeam, navigate, TextAlign.Start, Modifier.weight(1f))
         Text(stringResource(Res.string.ask_rounds), style = Prism.typography.caption, color = Prism.color.labelColor)
-        MapTeam(match.team2, navigate, TextAlign.End, Modifier.weight(1f))
+        MapTeam(rightTeam, navigate, TextAlign.End, Modifier.weight(1f))
       }
       card.maps.forEach { map ->
-        val left = map.left
-        val right = map.right
+        val left = if (reversed) map.right else map.left
+        val right = if (reversed) map.left else map.right
         if (left != null && right != null) {
-          AskSplitStat(map.name, left, right, match.team1.name, match.team2.name)
+          AskSplitStat(map.name, left, right, leftTeam.name, rightTeam.name)
         } else {
-          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+          val unavailable = stringResource(Res.string.ask_stat_unavailable)
+          val description = stringResource(
+            Res.string.ask_compare_description,
+            map.name,
+            leftTeam.name,
+            left?.toString() ?: unavailable,
+            rightTeam.name,
+            right?.toString() ?: unavailable,
+          )
+          Row(
+            Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = description },
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
             Text(left?.toString() ?: "–", style = Prism.typography.numericSecondary)
             Text(map.name, style = Prism.typography.label, color = Prism.color.labelColor)
             Text(right?.toString() ?: "–", style = Prism.typography.numericSecondary)

@@ -221,8 +221,9 @@ private fun ScoreBox(
 ) {
   val spoilersHidden = LocalSpoilerMode.current.enabled
   val status = match.status
-  val (team1, team2) = rememberTeamPreview(match.team1, match.team2, status, spoilersHidden)
-  fun mapScore(team: TeamPreview, map: CurrentMatchMap) = if (team == match.team1) map.team1Score else map.team2Score
+  val reversed = match.showSecondTeamFirst(spoilersHidden)
+  val team1 = if (reversed) match.team2 else match.team1
+  val team2 = if (reversed) match.team1 else match.team2
   Row(
     modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
     horizontalArrangement = Arrangement.spacedBy(Prism.dimens.spacingS),
@@ -237,9 +238,9 @@ private fun ScoreBox(
     liveMap?.let { map ->
       PrismVerticalDivider(style = LiveMapRule)
       Column(modifier = Modifier.width(liveMapColumnWidth())) {
-        LiveMapScore(mapName = map.name, score = mapScore(team1, map))
+        LiveMapScore(mapName = map.name, score = if (reversed) map.team2Score else map.team1Score)
         PrismDivider(style = PrismDividerStyle.Hairline)
-        LiveMapScore(mapName = map.name, score = mapScore(team2, map))
+        LiveMapScore(mapName = map.name, score = if (reversed) map.team1Score else map.team2Score)
       }
     }
   }
@@ -286,26 +287,9 @@ private fun textWidth(sample: String, style: TextStyle): Dp {
   }
 }
 
-@Composable
-private fun rememberTeamPreview(
-  team1: TeamPreview,
-  team2: TeamPreview,
-  state: MatchStatus,
-  spoilersHidden: Boolean,
-): Pair<TeamPreview, TeamPreview> = remember(team1, team2, state, spoilersHidden) {
-  when {
-    spoilersHidden -> team1 to team2
-    state == MatchStatus.UPCOMING || state == MatchStatus.LIVE -> team1 to team2
-    else -> teamsByScore(team1 = team1, team2 = team2)
-  }
-}
-
-private fun teamsByScore(team1: TeamPreview, team2: TeamPreview): Pair<TeamPreview, TeamPreview> =
-  if (team2.scoreForOrdering() < team1.scoreForOrdering()) {
-    team1 to team2
-  } else {
-    team2 to team1
-  }
+public fun MatchPreview.showSecondTeamFirst(spoilersHidden: Boolean): Boolean =
+  !spoilersHidden && status != MatchStatus.UPCOMING && status != MatchStatus.LIVE &&
+    team2.scoreForOrdering() >= team1.scoreForOrdering()
 
 private fun TeamPreview.scoreForOrdering(): Int = score ?: Int.MIN_VALUE
 
