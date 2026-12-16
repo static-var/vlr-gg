@@ -11,6 +11,7 @@
     <string name="ask_new">Nova pergunta</string>
     <string name="ask_send">Enviar</string>
     <string name="ask_limit">Use até 2.000 caracteres.</string>
+    <string name="ask_stat_unavailable">Não disponível</string>
     <string name="browse_events">Ver eventos</string>
     <string name="browse_matches">Ver partidas</string>
     <string name="events">Eventos</string>

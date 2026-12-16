@@ -18,6 +18,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import dev.staticvar.designsystem.component.button.PrismButton
 import dev.staticvar.designsystem.component.button.PrismButtonStyle
@@ -29,6 +31,12 @@ import dev.staticvar.vlr.domain.model.AskStatLine
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import vlr.feature_home.generated.resources.Res
+import vlr.feature_home.generated.resources.ask_compare_acs
+import vlr.feature_home.generated.resources.ask_compare_adr
+import vlr.feature_home.generated.resources.ask_compare_assists
+import vlr.feature_home.generated.resources.ask_compare_deaths
+import vlr.feature_home.generated.resources.ask_compare_kills
+import vlr.feature_home.generated.resources.ask_stat_unavailable
 import vlr.feature_home.generated.resources.ask_table_acs
 import vlr.feature_home.generated.resources.ask_table_adr
 import vlr.feature_home.generated.resources.ask_table_agent
@@ -97,26 +105,41 @@ private fun StatsGrid(card: AskCard.PlayerStats, navigate: (AskDestination) -> U
       modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
       horizontalArrangement = Arrangement.spacedBy(Prism.dimens.spacingM),
     ) {
-      if (byPlayer || byMap) StatColumn(Res.string.ask_table_agent, rows) { it.agent }
-      StatColumn(Res.string.ask_table_acs, rows) { it.acs?.compactNumber() }
-      StatColumn(Res.string.ask_table_kills, rows) { it.kills?.toString() }
-      StatColumn(Res.string.ask_table_deaths, rows) { it.deaths?.toString() }
-      StatColumn(Res.string.ask_table_assists, rows) { it.assists?.toString() }
-      StatColumn(Res.string.ask_table_rating, rows) { it.rating?.compactNumber() }
-      StatColumn(Res.string.ask_table_adr, rows) { it.adr?.compactNumber() }
-      StatColumn(Res.string.ask_table_kast, rows) { it.kast?.let { value -> value.compactNumber() + "%" } }
-      StatColumn(Res.string.ask_table_fk, rows) { it.firstKills?.toString() }
+      if (byPlayer || byMap) StatColumn(card, Res.string.ask_table_agent) { it.agent }
+      StatColumn(card, Res.string.ask_table_acs, Res.string.ask_compare_acs) { it.acs?.compactNumber() }
+      StatColumn(card, Res.string.ask_table_kills, Res.string.ask_compare_kills) { it.kills?.toString() }
+      StatColumn(card, Res.string.ask_table_deaths, Res.string.ask_compare_deaths) { it.deaths?.toString() }
+      StatColumn(card, Res.string.ask_table_assists, Res.string.ask_compare_assists) { it.assists?.toString() }
+      StatColumn(card, Res.string.ask_table_rating) { it.rating?.compactNumber() }
+      StatColumn(card, Res.string.ask_table_adr, Res.string.ask_compare_adr) { it.adr?.compactNumber() }
+      StatColumn(card, Res.string.ask_table_kast) { it.kast?.let { value -> value.compactNumber() + "%" } }
+      StatColumn(card, Res.string.ask_table_fk) { it.firstKills?.toString() }
     }
   }
 }
 
 @Composable
-private fun StatColumn(title: StringResource, rows: List<AskStatLine>, value: (AskStatLine) -> String?) {
-  val values = rows.map(value)
+private fun StatColumn(
+  card: AskCard.PlayerStats,
+  title: StringResource,
+  spokenTitle: StringResource = title,
+  value: (AskStatLine) -> String?,
+) {
+  val values = card.rows.map(value)
   if (values.all { it == null }) return
+  val metric = stringResource(spokenTitle)
   Column(horizontalAlignment = Alignment.End) {
-    StatCell(stringResource(title), header = true)
-    values.forEach { StatCell(it) }
+    StatCell(stringResource(title), Modifier.clearAndSetSemantics { contentDescription = metric }, header = true)
+    values.forEachIndexed { index, result ->
+      val row = card.rows[index]
+      val description = listOfNotNull(
+        row.player?.name ?: card.player?.name,
+        row.map ?: row.agent,
+        metric,
+        result ?: stringResource(Res.string.ask_stat_unavailable),
+      ).joinToString(", ")
+      StatCell(result, Modifier.clearAndSetSemantics { contentDescription = description })
+    }
   }
 }
 

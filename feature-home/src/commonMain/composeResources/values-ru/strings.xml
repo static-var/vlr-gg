@@ -11,6 +11,7 @@
     <string name="ask_new">Новый вопрос</string>
     <string name="ask_send">Отправить</string>
     <string name="ask_limit">Введите не более 2 000 символов.</string>
+    <string name="ask_stat_unavailable">Нет данных</string>
     <string name="browse_events">Смотреть турниры</string>
     <string name="browse_matches">Смотреть матчи</string>
     <string name="events">Турниры</string>

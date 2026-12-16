@@ -11,6 +11,7 @@
     <string name="ask_new">새 질문</string>
     <string name="ask_send">보내기</string>
     <string name="ask_limit">2,000자 이내로 입력해 주세요.</string>
+    <string name="ask_stat_unavailable">정보 없음</string>
     <string name="browse_events">이벤트 둘러보기</string>
     <string name="browse_matches">경기 둘러보기</string>
     <string name="events">이벤트</string>

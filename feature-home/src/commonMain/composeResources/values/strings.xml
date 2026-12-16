@@ -13,6 +13,7 @@
     <string name="ask_new">New question</string>
     <string name="ask_send">Send</string>
     <string name="ask_limit">Use up to 2,000 characters.</string>
+    <string name="ask_stat_unavailable">Not available</string>
     <string name="browse_events">Browse events</string>
     <string name="browse_matches">Browse matches</string>
     <string name="events">Events</string>

@@ -11,6 +11,7 @@
     <string name="ask_new">Neue Frage</string>
     <string name="ask_send">Senden</string>
     <string name="ask_limit">Verwende höchstens 2.000 Zeichen.</string>
+    <string name="ask_stat_unavailable">Nicht verfügbar</string>
     <string name="browse_events">Events durchsuchen</string>
     <string name="browse_matches">Matches durchsuchen</string>
     <string name="events">Events</string>
