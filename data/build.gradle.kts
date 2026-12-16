@@ -2,6 +2,8 @@
  * Copyright (c) 2022-2026 Shreyansh Lodha
  * SPDX-License-Identifier: MIT
  */
+import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest
+
 plugins {
   alias(libs.plugins.kotlin.multiplatform)
   alias(libs.plugins.android.kotlin.multiplatform.library)
@@ -75,9 +77,16 @@ kotlin {
         implementation(libs.coroutine.test)
         implementation(libs.turbine)
         implementation(libs.multiplatform.settings.test)
+        implementation(libs.kotlinx.io.core)
       }
     }
   }
+}
+
+tasks.withType<KotlinNativeSimulatorTest>().configureEach {
+  val fixtures = layout.projectDirectory.dir("src/commonTest/resources")
+  inputs.dir(fixtures).withPathSensitivity(PathSensitivity.RELATIVE)
+  environment("SIMCTL_CHILD_VLR_TEST_FIXTURES", fixtures.asFile.absolutePath)
 }
 
 tasks.register("test") {
