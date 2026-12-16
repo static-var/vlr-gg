@@ -1,0 +1,27 @@
+<resources>
+    <string name="ask_table_rankings">रैंकिंग</string>
+    <string name="ask_table_standings">अंक तालिका</string>
+    <string name="ask_table_rank">#%1$d</string>
+    <string name="ask_table_wins">%1$d जीत</string>
+    <string name="ask_table_losses">%1$d हार</string>
+    <string name="ask_table_points">%1$s अंक</string>
+    <string name="ask_table_rating_value">रेटिंग %1$s</string>
+    <string name="ask_table_map_diff">मैप का अंतर %1$s</string>
+    <string name="ask_table_h2h">आमने-सामने</string>
+    <string name="ask_table_played">खेली गई सीरीज़ · %1$d</string>
+    <string name="ask_table_unscored">बिना स्कोर के · %1$d</string>
+    <string name="ask_table_prediction">%1$s की जीत की संभावना · %2$s%</string>
+    <string name="ask_table_stats">खिलाड़ी के आँकड़े</string>
+    <string name="ask_table_match">मैच खोलें</string>
+    <string name="ask_table_player">खिलाड़ी</string>
+    <string name="ask_table_map">मैप</string>
+    <string name="ask_table_agent">एजेंट</string>
+    <string name="ask_table_acs">ACS</string>
+    <string name="ask_table_kills">K</string>
+    <string name="ask_table_deaths">D</string>
+    <string name="ask_table_assists">A</string>
+    <string name="ask_table_fk">पहले किल</string>
+    <string name="ask_table_adr">ADR</string>
+    <string name="ask_table_kast">KAST</string>
+    <string name="ask_table_rating">रेटिंग</string>
+</resources>
