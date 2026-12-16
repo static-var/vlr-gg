@@ -54,7 +54,7 @@ internal val recapMessage = A2uiMessageParser().parse(
     {"id":"lotus","component":"SplitStat","label":"Lotus","left":13,"right":8},
     {"id":"summit","component":"SplitStat","label":"Summit","left":5,"right":13},
     {"id":"haven","component":"SplitStat","label":"Haven","left":11,"right":13},
-    {"id":"note","component":"Insight","text":"LOUD lost Lotus, won all six rounds after halftime on Summit, then took five of the last six rounds on Haven."},
+    {"id":"note","component":"Insight","text":"Down 8–10 on Haven, LOUD won five of the last six rounds."},
     {"id":"follow","component":"FollowUp","label":"Compare Sayonara and lukxo","action":{"event":{"name":"compare"}}}
   ]}}
   """.trimIndent(),
