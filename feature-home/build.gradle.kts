@@ -43,6 +43,7 @@ kotlin {
         implementation(compose.foundation)
         implementation(compose.material3)
         implementation(compose.ui)
+        implementation(libs.a2ui.compose.ui)
         implementation(compose.components.resources)
         implementation(libs.compose.ui.tooling.preview)
         implementation(libs.coroutines.core)
