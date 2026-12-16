@@ -63,6 +63,14 @@ class AskWireTest {
       """{"type":"unknown","matches":[{"status":"upcoming","team1":{"score":2}}]}""",
       """{"type":"team","team":{"name":"Red"},"wins":2}""",
       """{"type":"rankings","rows":[]}""",
+      """{"rows":[{"player":{"name":"A"},"kills":21}]}""",
+      """{"type":"unknown","groups":[{"name":"Bind","metrics":[{"key":"acs","left":210,"right":198}]}]}""",
+      """{"type":"unknown","rows":{"rank":1}}""",
+      """{"groups":"invalid"}""",
+      """{"won":0}""",
+      """{"type":"unknown","lost":2}""",
+      """{"type":"unknown","probability":0.7}""",
+      """{"type":"unknown","kills":21}""",
       """{"type":"head_to_head","matches":[{"status":"completed","team1":{"score":2}}]}""",
       """{"type":"head_to_head","played":1,"won":2,"matches":[{"id":"7","spoiler":true}]}""",
     )
@@ -96,7 +104,8 @@ class AskWireTest {
         {"answer":"Tomorrow.","kind":"structured","data":{
           "r1":{"type":"match","id":"bad id","status":"TBD","team1":{"score":null},"maps":[],"current_map":null},
           "r2":{"type":"team","team":{"name":"Red"},"wins":null},
-          "r3":{"type":"unknown","maps":[],"current_map":null}
+          "r3":{"type":"unknown","maps":[],"current_map":null,"rows":[],"groups":null,"won":null},
+          "r4":{"rows":null,"groups":[],"lost":null,"probability":null}
         }}
       """.trimIndent(),
     )

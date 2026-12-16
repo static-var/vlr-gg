@@ -45,6 +45,13 @@ private val metricKeys = setOf(
   "wins", "losses", "points", "win_rate", "score",
 )
 
+// A card can lose its type while retaining result fields from the Ask contract.
+private val resultFields = metricKeys + setOf(
+  "current_map", "world_rank", "region_rank", "rank", "map_diff",
+  "played", "won", "lost", "unscored", "probability",
+)
+private val resultLists = setOf("maps", "rows", "groups", "metrics")
+
 /** Replay a captured response with the same card validation as a network answer. */
 fun decodeAskResponse(json: String): AskResponse = askJson.decodeFromString<AskResult.Answer>(json).toAskResponse()
 
@@ -77,9 +84,9 @@ private fun JsonElement?.containsSpoilers(): Boolean {
 }
 
 private fun JsonObject.isSpoiler(encounter: Boolean = false): Boolean {
-  if (hasSpoilerFlag() || hasValue("current_map") || this["maps"].hasUnverifiedContent()) return true
+  if (hasSpoilerFlag() || resultFields.any { hasValue(it) }) return true
+  if (resultLists.any { this[it].hasUnverifiedContent() }) return true
   if (this["team1"].hasScore() || this["team2"].hasScore()) return true
-  if (hasValue("world_rank") || hasValue("region_rank") || hasValue("wins") || hasValue("losses")) return true
   val type = this["type"].stringOrNull()
   val match = encounter || type == "match" || "team1" in this || "team2" in this
   if (match && this["status"].stringOrNull()?.toMatchStatus() != MatchStatus.UPCOMING) return true
