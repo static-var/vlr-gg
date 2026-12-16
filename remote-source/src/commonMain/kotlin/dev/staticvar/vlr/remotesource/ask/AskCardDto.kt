@@ -146,6 +146,7 @@ sealed interface AskCardDto {
     val rows: List<JsonElement>,
     @SerialName("match_id") val matchId: String? = null,
     val player: AskRefDto? = null,
+    val team: JsonElement? = null,
   ) : AskCardDto
 
   @Serializable

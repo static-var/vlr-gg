@@ -65,6 +65,31 @@ class AskSurfaceTest {
   }
 
   @Test
+  fun individualStatsLinkToThePlayerAndTheirTeamForThatMatch() = runComposeUiTest {
+    val response = decodeAskResponse(
+      """
+        {"answer":"Sayonara had 10 kills.","kind":"structured","data":{
+          "r1":{"type":"player_stats","scope":"Upper Final","match_id":"754736",
+            "player":{"id":"33902","name":"Sayonara"},"team":{"id":"2059","name":"Team Vitality"},
+            "rows":[{"map":"Summit","agent":"Fade","kills":10}]}
+        }}
+      """.trimIndent(),
+    )
+    val stats = response.data.getValue("r1") as AskCard.PlayerStats
+    var destination: AskDestination? = null
+    setContent {
+      PrismTheme {
+        AskPlayerStatsCard(stats, { destination = it })
+      }
+    }
+
+    onNodeWithText("Team Vitality").performSemanticsAction(SemanticsActions.OnClick)
+    assertEquals(AskDestination.Team("2059"), destination)
+    onNodeWithText("Sayonara").performSemanticsAction(SemanticsActions.OnClick)
+    assertEquals(AskDestination.Player("33902"), destination)
+  }
+
+  @Test
   fun playerStatsLinkToThePlayerAndHideWithTheFollowUp() = runComposeUiTest {
     val response = decodeAskResponse(scoreboard)
     val hidden = mutableStateOf(false)

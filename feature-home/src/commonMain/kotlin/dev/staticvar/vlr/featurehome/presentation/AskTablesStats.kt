@@ -62,6 +62,9 @@ internal fun AskPlayerStatsCard(
   AskTable(Res.string.ask_table_stats, card.scope, modifier) {
     card.player?.let { player ->
       AskTableEntity(player, player.id?.let { AskDestination.Player(it) }, navigate)
+      card.team?.let { team ->
+        AskTableEntity(team, team.id?.let { AskDestination.Team(it) }, navigate)
+      }
     }
     PrismDivider(style = PrismDividerStyle.Hairline)
     StatsGrid(card, navigate)

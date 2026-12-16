@@ -46,6 +46,26 @@ class AskWireTest {
   }
 
   @Test
+  fun individualStatsKeepTheTeamBadgeAndSurviveAnInvalidTeam() {
+    val result = decodeAskResponse(
+      """
+        {"answer":"Match stats.","kind":"structured","data":{
+          "r1":{"type":"player_stats","scope":"Final","player":{"name":"A"},
+            "team":{"id":"42","name":"Red","img":"https://example.com/red.png"},"rows":[{"map":"Lotus","kills":7}]},
+          "r2":{"type":"player_stats","scope":"Final","player":{"name":"B"},
+            "team":{"id":"43"},"rows":[{"map":"Lotus","kills":9}]}
+        }}
+      """.trimIndent(),
+    )
+    val team = assertIs<AskCard.PlayerStats>(result.data["r1"]).team
+    assertEquals("42", team?.id)
+    assertEquals("https://example.com/red.png", team?.img)
+    val other = assertIs<AskCard.PlayerStats>(result.data["r2"])
+    assertNull(other.team)
+    assertEquals(9, other.rows.single().kills)
+  }
+
+  @Test
   fun keepsTheTallyAndUsableMapScoresWhenAnEncounterIsIncomplete() {
     val result = decodeAskResponse(
       """

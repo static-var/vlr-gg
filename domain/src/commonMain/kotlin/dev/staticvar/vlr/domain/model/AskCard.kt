@@ -108,6 +108,7 @@ sealed interface AskCard {
     val rows: List<AskStatLine>,
     val matchId: String? = null,
     val player: AskRef? = null,
+    val team: AskRef? = null,
     override val spoiler: Boolean = true,
   ) : AskCard
 

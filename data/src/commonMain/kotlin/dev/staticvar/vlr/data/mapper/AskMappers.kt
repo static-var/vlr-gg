@@ -150,6 +150,7 @@ private fun AskCardDto.toDomain(): AskCard = when (this) {
     rows = rows.decodeRows(AskStatLineDto::line),
     matchId = matchId.safeId(),
     player = player?.ref(),
+    team = team?.decodeOrNull(AskRefDto::ref),
   )
   is AskCardDto.Comparison -> AskCard.Comparison(
     subject = subject.also { require(it == "team" || it == "player") },
