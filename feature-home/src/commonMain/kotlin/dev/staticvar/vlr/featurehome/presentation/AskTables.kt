@@ -30,6 +30,7 @@ import dev.staticvar.vlr.domain.model.AskCard
 import dev.staticvar.vlr.domain.model.AskRef
 import dev.staticvar.vlr.domain.model.AskStandingRow
 import dev.staticvar.vlr.sharedui.component.common.SharedNetworkIcon
+import dev.staticvar.vlr.sharedui.component.common.formatMatchPreviewDay
 import dev.staticvar.vlr.sharedui.component.common.formatMatchPreviewTime
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -139,8 +140,9 @@ private fun Encounter(match: AskCard.Match, navigate: (AskDestination) -> Unit) 
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Column(Modifier.weight(1f)) {
+      val date = match.date?.let { formatMatchPreviewDay(it) } ?: formatMatchPreviewTime(preview.time)
       Text(
-        listOfNotNull(match.date ?: formatMatchPreviewTime(preview.time), preview.event).joinToString(" · "),
+        listOfNotNull(date, preview.event).joinToString(" · "),
         style = Prism.typography.label,
         color = Prism.color.labelColor,
       )

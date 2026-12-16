@@ -41,7 +41,7 @@ public fun formatMatchPreviewTime(isoUtcTime: String?, timeZone: TimeZone = Time
 }
 
 @Composable
-internal fun formatMatchPreviewDay(isoDate: String): String? {
+public fun formatMatchPreviewDay(isoDate: String): String? {
   val date = runCatching { LocalDate.parse(isoDate) }.getOrNull() ?: return null
   return stringResource(Res.string.format_match_preview_day, previewMonthName(date.month), date.dayOfMonth, date.year)
 }
