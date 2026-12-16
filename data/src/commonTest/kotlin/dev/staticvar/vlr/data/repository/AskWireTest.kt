@@ -46,14 +46,15 @@ class AskWireTest {
   }
 
   @Test
-  fun individualStatsKeepTheTeamBadgeAndSurviveAnInvalidTeam() {
+  fun playerProfilesAndStatsSurviveAnInvalidTeam() {
     val result = decodeAskResponse(
       """
         {"answer":"Match stats.","kind":"structured","data":{
           "r1":{"type":"player_stats","scope":"Final","player":{"name":"A"},
             "team":{"id":"42","name":"Red","img":"https://example.com/red.png"},"rows":[{"map":"Lotus","kills":7}]},
           "r2":{"type":"player_stats","scope":"Final","player":{"name":"B"},
-            "team":{"id":"43"},"rows":[{"map":"Lotus","kills":9}]}
+            "team":{"id":"43"},"rows":[{"map":"Lotus","kills":9}]},
+          "r3":{"type":"player","player":{"id":"5","name":"B"},"team":{"name":" "}}
         }}
       """.trimIndent(),
     )
@@ -63,6 +64,9 @@ class AskWireTest {
     val other = assertIs<AskCard.PlayerStats>(result.data["r2"])
     assertNull(other.team)
     assertEquals(9, other.rows.single().kills)
+    val profile = assertIs<AskCard.Player>(result.data["r3"])
+    assertEquals("5", profile.player.id)
+    assertNull(profile.team)
   }
 
   @Test
@@ -98,6 +102,7 @@ class AskWireTest {
       """
         {"answer":"Compare A and B.","kind":"generative","data":{
           "r1":{"type":"comparison","subject":"player","left":{"name":"A"},"right":{"name":"B"},
+            "left_team":{"id":"1"},"right_team":{"name":"Blue","id":"2"},
             "scope":"Final","groups":[
               {"name":"Haven","metrics":[{"key":"future","left":2,"right":3}]},
               {"name":"Lotus","metrics":[{"key":"kd","left":2,"right":3},
@@ -106,7 +111,10 @@ class AskWireTest {
         }}
       """.trimIndent(),
     )
-    val group = assertIs<AskCard.Comparison>(result.data["r1"]).groups.single()
+    val comparison = assertIs<AskCard.Comparison>(result.data["r1"])
+    assertNull(comparison.leftTeam)
+    assertEquals("2", comparison.rightTeam?.id)
+    val group = comparison.groups.single()
     assertEquals("Lotus", group.name)
     assertEquals("kills", group.metrics.single().key)
   }
@@ -117,14 +125,16 @@ class AskWireTest {
     val result = decodeAskResponse(
       """
         {"answer":"League standings.","kind":"structured","data":{
-          "r1":{"type":"standings","scope":"League","rows":[{},{"team":{"name":"A"},"rank":0},$rows]},
+          "r1":{"type":"standings","scope":"League","event":42,"rows":[{},{"team":{"name":"A"},"rank":0},$rows]},
           "r2":{"type":"event","event":{"id":"12","name":"League","tag":" "},"subtitle":"","location":"  "},
           "r3":{"type":"roster","team":{"name":"A"},"players":[null,{"name":" "}]},
           "r4":{"type":"player_stats","scope":"Lotus","rows":[{},{"player":{"name":"B"},"kills":0}]}
         }}
       """.trimIndent(),
     )
-    assertEquals((1..10).toList(), assertIs<AskCard.Standings>(result.data["r1"]).rows.map { it.rank })
+    val standings = assertIs<AskCard.Standings>(result.data["r1"])
+    assertNull(standings.event)
+    assertEquals((1..10).toList(), standings.rows.map { it.rank })
     val event = assertIs<AskCard.Event>(result.data["r2"])
     assertNull(event.event.tag)
     assertNull(event.subtitle)

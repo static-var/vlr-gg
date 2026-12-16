@@ -88,7 +88,7 @@ sealed interface AskCardDto {
   data class Player(
     val player: AskRefDto,
     val country: String? = null,
-    val team: AskRefDto? = null,
+    val team: JsonElement? = null,
     val spoiler: Boolean = false,
   ) : AskCardDto
 
@@ -122,7 +122,7 @@ sealed interface AskCardDto {
   data class Standings(
     val scope: String,
     val rows: List<JsonElement>,
-    val event: AskRefDto? = null,
+    val event: JsonElement? = null,
   ) : AskCardDto
 
   @Serializable
@@ -157,8 +157,8 @@ sealed interface AskCardDto {
     val right: AskRefDto,
     val scope: String,
     val groups: List<JsonElement>,
-    @SerialName("left_team") val leftTeam: AskRefDto? = null,
-    @SerialName("right_team") val rightTeam: AskRefDto? = null,
+    @SerialName("left_team") val leftTeam: JsonElement? = null,
+    @SerialName("right_team") val rightTeam: JsonElement? = null,
     @SerialName("match_id") val matchId: String? = null,
   ) : AskCardDto
 }

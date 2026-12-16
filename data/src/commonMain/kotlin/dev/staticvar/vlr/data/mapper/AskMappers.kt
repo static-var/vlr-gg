@@ -118,6 +118,8 @@ private fun String?.optionalText() = this?.trim()?.takeIf { it.isNotEmpty() }
 
 private fun AskRefDto.ref() = AskRef(id.safeId(), name.nonBlank(), img?.takeIf(imageUrl::matches), tag.optionalText())
 
+private fun JsonElement?.optionalRef() = this?.decodeOrNull(AskRefDto::ref)
+
 private fun AskRefDto.entity(): AskRef = ref().also { requireNotNull(it.id) }
 
 private fun AskCardDto.toDomain(): AskCard = when (this) {
@@ -131,7 +133,7 @@ private fun AskCardDto.toDomain(): AskCard = when (this) {
     losses = losses.nonNegative(),
     spoiler = spoiler || worldRank != null || regionRank != null || wins != null || losses != null,
   )
-  is AskCardDto.Player -> AskCard.Player(player.entity(), country.optionalText(), team?.ref(), spoiler)
+  is AskCardDto.Player -> AskCard.Player(player.entity(), country.optionalText(), team.optionalRef(), spoiler)
   is AskCardDto.Event -> AskCard.Event(
     event = event.entity(),
     subtitle = subtitle.optionalText(),
@@ -143,14 +145,18 @@ private fun AskCardDto.toDomain(): AskCard = when (this) {
   )
   is AskCardDto.Roster -> AskCard.Roster(team.ref(), players.decodeRows(AskRefDto::ref), matchId.safeId(), spoiler)
   is AskCardDto.Rankings -> AskCard.Rankings(scope.nonBlank(), rows.decodeRows(AskStandingRowDto::row))
-  is AskCardDto.Standings -> AskCard.Standings(scope.nonBlank(), rows.decodeRows(AskStandingRowDto::row), event?.ref())
+  is AskCardDto.Standings -> AskCard.Standings(
+    scope.nonBlank(),
+    rows.decodeRows(AskStandingRowDto::row),
+    event.optionalRef(),
+  )
   is AskCardDto.HeadToHead -> headToHead()
   is AskCardDto.PlayerStats -> AskCard.PlayerStats(
     scope = scope.nonBlank(),
     rows = rows.decodeRows(AskStatLineDto::line),
     matchId = matchId.safeId(),
     player = player?.ref(),
-    team = team?.decodeOrNull(AskRefDto::ref),
+    team = team.optionalRef(),
   )
   is AskCardDto.Comparison -> AskCard.Comparison(
     subject = subject.also { require(it == "team" || it == "player") },
@@ -158,8 +164,8 @@ private fun AskCardDto.toDomain(): AskCard = when (this) {
     right = right.ref(),
     scope = scope.nonBlank(),
     groups = groups.decodeRows(AskMetricGroupDto::group, limit = 7),
-    leftTeam = leftTeam?.ref(),
-    rightTeam = rightTeam?.ref(),
+    leftTeam = leftTeam.optionalRef(),
+    rightTeam = rightTeam.optionalRef(),
     matchId = matchId.safeId(),
   )
 }
