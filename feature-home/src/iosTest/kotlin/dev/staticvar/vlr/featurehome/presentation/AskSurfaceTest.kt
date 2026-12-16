@@ -16,6 +16,7 @@ import dev.staticvar.designsystem.prism.PrismTheme
 import dev.staticvar.vlr.data.mapper.decodeAskResponse
 import dev.staticvar.vlr.domain.model.AskCard
 import dev.staticvar.vlr.domain.model.AskRef
+import dev.staticvar.vlr.domain.model.AskStatLine
 import dev.staticvar.vlr.domain.repository.AskResponse
 import dev.staticvar.vlr.sharedui.spoilers.LocalSpoilerMode
 import dev.staticvar.vlr.sharedui.spoilers.SpoilerMode
@@ -90,6 +91,26 @@ class AskSurfaceTest {
   }
 
   @Test
+  fun scoreboardDistinguishesTheSamePlayerAcrossMaps() = runComposeUiTest {
+    val player = AskRef("2114", "Kinguyen")
+    val stats = AskCard.PlayerStats(
+      scope = "Upper Final",
+      rows = listOf(
+        AskStatLine(player = player, map = "Lotus", kills = 29),
+        AskStatLine(player = player, map = "Haven", kills = 15),
+      ),
+    )
+    setContent {
+      PrismTheme {
+        AskPlayerStatsCard(stats, {})
+      }
+    }
+
+    onNodeWithContentDescription("Kinguyen, Map, Lotus").assertExists()
+    onNodeWithContentDescription("Kinguyen, Map, Haven").assertExists()
+  }
+
+  @Test
   fun playerStatsLinkToThePlayerAndHideWithTheFollowUp() = runComposeUiTest {
     val response = decodeAskResponse(scoreboard)
     val hidden = mutableStateOf(false)
@@ -104,6 +125,8 @@ class AskSurfaceTest {
     }
 
     val followUp = "Who won match 12345?"
+    onNodeWithText("Lotus").assertExists()
+    onNodeWithContentDescription("Map").assertDoesNotExist()
     onNodeWithContentDescription("Kinguyen, Lotus, Kills, 29").assertExists()
     onNodeWithText("Kinguyen").performSemanticsAction(SemanticsActions.OnClick)
     assertEquals(AskDestination.Player("2114"), destination)

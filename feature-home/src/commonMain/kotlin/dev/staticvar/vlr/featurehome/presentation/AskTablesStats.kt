@@ -108,6 +108,9 @@ private fun StatsGrid(card: AskCard.PlayerStats, navigate: (AskDestination) -> U
       modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
       horizontalArrangement = Arrangement.spacedBy(Prism.dimens.spacingM),
     ) {
+      if (byPlayer && rows.any { it.map != null && it.map != card.scope }) {
+        StatColumn(card, Res.string.ask_table_map) { it.map }
+      }
       if (byPlayer || byMap) StatColumn(card, Res.string.ask_table_agent) { it.agent }
       StatColumn(card, Res.string.ask_table_acs, Res.string.ask_compare_acs) { it.acs?.compactNumber() }
       StatColumn(card, Res.string.ask_table_kills, Res.string.ask_compare_kills) { it.kills?.toString() }
@@ -137,7 +140,7 @@ private fun StatColumn(
       val row = card.rows[index]
       val description = listOfNotNull(
         row.player?.name ?: card.player?.name,
-        row.map ?: row.agent,
+        if (title == Res.string.ask_table_map) null else row.map ?: row.agent,
         metric,
         result ?: stringResource(Res.string.ask_stat_unavailable),
       ).joinToString(", ")
