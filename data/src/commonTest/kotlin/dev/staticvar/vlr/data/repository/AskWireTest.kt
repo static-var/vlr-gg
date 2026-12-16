@@ -47,14 +47,17 @@ class AskWireTest {
 
   @Test
   fun rejectedCardStillProtectsTheFallbackAnswer() {
-    val response = decodeAskResponse(
-      """
-        {"answer":"Red won.","answer_contains_spoilers":false,"kind":"structured",
-          "data":{"r1":{"type":"match","spoiler":true,"id":"invalid link"}}}
-      """.trimIndent(),
+    val cards = listOf(
+      """{"type":"match","spoiler":true,"id":"invalid link"}""",
+      """{"type":"head_to_head","played":1,"won":2,"matches":[{"id":"7","spoiler":true}]}""",
     )
-    assertTrue(response.data.isEmpty())
-    assertTrue(response.answerContainsSpoilers)
+    for (card in cards) {
+      val response = decodeAskResponse(
+        """{"answer":"Red won.","answer_contains_spoilers":false,"kind":"structured","data":{"r1":$card}}""",
+      )
+      assertTrue(response.data.isEmpty())
+      assertTrue(response.answerContainsSpoilers)
+    }
   }
 
   @Test

@@ -51,16 +51,26 @@ internal fun AskResult.Answer.toAskResponse(): AskResponse {
   val answer = text.trim()
   check(answer.isNotEmpty()) { "Empty Ask answer" }
   val mode = kind.takeIf { it == "structured" || it == "generative" } ?: "text"
-  val flagged = (data as? JsonObject)?.values?.any { (it as? JsonObject)?.get("spoiler") == JsonPrimitive(true) }
   val cards = if (mode == "text") emptyMap() else data.decodeCards()
   return AskResponse(
     text = answer,
     kind = mode,
-    answerContainsSpoilers = answerContainsSpoilers || flagged == true,
+    answerContainsSpoilers = answerContainsSpoilers || data.containsSpoilerFlag(),
     data = cards,
     messages = if (mode == "text") emptyList() else messages.decodeMessages(),
     asOf = asOf,
   )
+}
+
+// A rejected card or encounter can still disclose a result in the fallback text.
+private fun JsonElement?.containsSpoilerFlag(): Boolean {
+  val records = this as? JsonObject ?: return false
+  val flagged = JsonPrimitive(true)
+  return records.values.any { value ->
+    val card = value as? JsonObject ?: return@any false
+    val matches = card["matches"] as? JsonArray
+    card["spoiler"] == flagged || matches?.any { (it as? JsonObject)?.get("spoiler") == flagged } == true
+  }
 }
 
 private fun JsonElement?.decodeCards(): Map<String, AskCard> {
