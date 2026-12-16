@@ -1,4 +1,14 @@
 <resources>
+    <string name="ask_title">Спросить</string>
+    <string name="ask_hint">Спросите о команде, игроке, матче или турнире</string>
+    <string name="ask_example">Кто входит в состав Paper Rex?</string>
+    <string name="ask_loading">Идёт поиск ответа…</string>
+    <string name="ask_error">Не удалось получить ответ. Попробуйте ещё раз.</string>
+    <string name="ask_rate_limit">Слишком много вопросов. Подождите немного и попробуйте ещё раз.</string>
+    <string name="ask_close">Закрыть</string>
+    <string name="ask_retry">Повторить</string>
+    <string name="ask_send">Отправить</string>
+    <string name="ask_limit">Введите не более 2 000 символов.</string>
     <string name="browse_events">Смотреть турниры</string>
     <string name="browse_matches">Смотреть матчи</string>
     <string name="events">Турниры</string>

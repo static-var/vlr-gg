@@ -1,4 +1,14 @@
 <resources>
+    <string name="ask_title">Sor</string>
+    <string name="ask_hint">Bir takım, oyuncu, maç veya etkinlik hakkında soru sorun</string>
+    <string name="ask_example">Paper Rex kadrosunda kimler var?</string>
+    <string name="ask_loading">Yanıt aranıyor…</string>
+    <string name="ask_error">Yanıt alınamadı. Tekrar deneyin.</string>
+    <string name="ask_rate_limit">Çok fazla soru sordunuz. Biraz bekleyip tekrar deneyin.</string>
+    <string name="ask_close">Kapat</string>
+    <string name="ask_retry">Tekrar dene</string>
+    <string name="ask_send">Gönder</string>
+    <string name="ask_limit">En fazla 2.000 karakter kullanın.</string>
     <string name="browse_events">Etkinliklere göz at</string>
     <string name="browse_matches">Maçlara göz at</string>
     <string name="events">Etkinlikler</string>

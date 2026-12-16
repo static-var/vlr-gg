@@ -1,4 +1,14 @@
 <resources>
+    <string name="ask_title">질문하기</string>
+    <string name="ask_hint">팀, 선수, 경기 또는 이벤트에 대해 질문해 보세요</string>
+    <string name="ask_example">Paper Rex 소속 선수는 누구인가요?</string>
+    <string name="ask_loading">답변을 찾는 중…</string>
+    <string name="ask_error">답변을 가져오지 못했습니다. 다시 시도해 주세요.</string>
+    <string name="ask_rate_limit">질문이 너무 많습니다. 잠시 후 다시 시도해 주세요.</string>
+    <string name="ask_close">닫기</string>
+    <string name="ask_retry">다시 시도</string>
+    <string name="ask_send">보내기</string>
+    <string name="ask_limit">2,000자 이내로 입력해 주세요.</string>
     <string name="browse_events">이벤트 둘러보기</string>
     <string name="browse_matches">경기 둘러보기</string>
     <string name="events">이벤트</string>

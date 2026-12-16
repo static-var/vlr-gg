@@ -1,4 +1,14 @@
 <resources>
+    <string name="ask_title">Perguntar</string>
+    <string name="ask_hint">Pergunte sobre um time, jogador, partida ou evento</string>
+    <string name="ask_example">Quem faz parte do elenco da Paper Rex?</string>
+    <string name="ask_loading">Buscando a resposta…</string>
+    <string name="ask_error">Não foi possível obter uma resposta. Tente novamente.</string>
+    <string name="ask_rate_limit">Muitas perguntas. Aguarde um momento e tente novamente.</string>
+    <string name="ask_close">Fechar</string>
+    <string name="ask_retry">Tentar novamente</string>
+    <string name="ask_send">Enviar</string>
+    <string name="ask_limit">Use até 2.000 caracteres.</string>
     <string name="browse_events">Ver eventos</string>
     <string name="browse_matches">Ver partidas</string>
     <string name="events">Eventos</string>
