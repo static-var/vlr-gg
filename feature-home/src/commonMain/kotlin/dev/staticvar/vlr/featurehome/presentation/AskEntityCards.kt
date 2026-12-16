@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -119,22 +121,26 @@ internal fun AskTeamCard(card: AskCard.Team, navigate: (AskDestination) -> Unit,
 
 @Composable
 internal fun AskPlayerCard(card: AskCard.Player, navigate: (AskDestination) -> Unit, modifier: Modifier = Modifier) {
-  val click = card.player.id?.let { id -> { navigate(AskDestination.Player(id)) } }
-  PrismCard(modifier.fillMaxWidth(), onClick = click) {
+  val player = card.player.id?.let { AskDestination.Player(it) }
+  val teamTarget = card.team?.id?.let { AskDestination.Team(it) }
+  val openPlayer = player?.let { target -> { navigate(target) } }
+  PrismCard(modifier.fillMaxWidth(), onClick = if (teamTarget == null) openPlayer else null) {
     val badge = card.team?.img.takeIf { card.player.img == null }
-    Profile(card.player, card.country, portrait = badge == null, image = card.player.img ?: badge)
+    val header = if (teamTarget != null) Modifier.link(player, navigate) else Modifier
+    Column(header.fillMaxWidth()) {
+      Profile(card.player, card.country, portrait = badge == null, image = card.player.img ?: badge)
+    }
     card.team?.let { team ->
-      Column(Modifier.padding(top = Prism.dimens.spacingS)) {
-        if (badge != null) {
-          val target = team.id?.let { AskDestination.Team(it) }
-          Text(
-            team.name,
-            Modifier.fillMaxWidth().link(target, navigate).padding(vertical = Prism.dimens.spacingS),
-            style = Prism.typography.label,
-            color = if (target == null) Prism.color.labelColor else Prism.color.accent,
-          )
-        } else {
-          AskTableEntity(team, team.id?.let { AskDestination.Team(it) }, navigate)
+      if (badge != null) {
+        Text(
+          team.name,
+          Modifier.fillMaxWidth().link(teamTarget, navigate).padding(vertical = Prism.dimens.spacingS),
+          style = Prism.typography.label,
+          color = if (teamTarget == null) Prism.color.labelColor else Prism.color.accent,
+        )
+      } else {
+        Column(Modifier.padding(top = Prism.dimens.spacingS)) {
+          AskTableEntity(team, teamTarget, navigate)
         }
       }
     }
@@ -188,5 +194,10 @@ internal fun AskRosterCard(card: AskCard.Roster, navigate: (AskDestination) -> U
   }
 }
 
-private fun Modifier.link(target: AskDestination?, navigate: (AskDestination) -> Unit): Modifier =
-  if (target == null) this else clickable(role = Role.Button) { navigate(target) }
+@Composable
+private fun Modifier.link(target: AskDestination?, navigate: (AskDestination) -> Unit): Modifier {
+  if (target == null) return this
+  return clickable(role = Role.Button) { navigate(target) }
+    .heightIn(min = Prism.dimens.touchTargetMin)
+    .wrapContentHeight(Alignment.CenterVertically)
+}
