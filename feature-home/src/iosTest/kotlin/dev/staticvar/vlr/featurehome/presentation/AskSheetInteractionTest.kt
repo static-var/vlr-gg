@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
@@ -100,7 +101,9 @@ class AskSheetInteractionTest {
     onNodeWithText(followUp).assertDoesNotExist()
     toggleSpoilers()
     tap(followUp)
-    onNodeWithText(followUp).performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString(edited)) }
+    onNodeWithText(followUp).performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("")) }
+    waitForIdle()
+    onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString(edited)) }
     toggleSpoilers()
     onNodeWithText(edited).assertDoesNotExist()
     onNodeWithText("New question").assertExists()

@@ -104,8 +104,11 @@ internal fun AskButton(
   }
   val edit = { text: String ->
     question = text
-    if (text.isBlank()) fromFollowUp = false
     reply = null
+  }
+  val reset = {
+    fromFollowUp = false
+    edit("")
   }
   val submit = { if (canSend && reply !is AskReply.Answer) reply = AskReply.Loading }
   if (visible && loading) {
@@ -116,7 +119,7 @@ internal fun AskButton(
     visible = visible,
     onDismissRequest = dismiss,
     onCollapsed = {
-      edit("")
+      reset()
       val destination = pendingNavigation
       pendingNavigation = null
       destination?.let(navigate)
@@ -144,7 +147,7 @@ internal fun AskButton(
       val startNew = demo || reply is AskReply.Answer || (hideQuestion && reply == null)
       val resetInsteadOfClose = hideQuestion && retry
       PrismButton(
-        onClick = { if (resetInsteadOfClose) edit("") else dismiss() },
+        onClick = { if (resetInsteadOfClose) reset() else dismiss() },
         style = PrismButtonStyle.Secondary,
       ) {
         Text(stringResource(if (resetInsteadOfClose) Res.string.ask_new else Res.string.ask_close))
@@ -154,7 +157,7 @@ internal fun AskButton(
         style = if (demo) PrismButtonStyle.Secondary else PrismButtonStyle.Primary,
         onClick = {
           focus.clearFocus()
-          if (startNew) edit("") else submit()
+          if (startNew) reset() else submit()
         },
         modifier = Modifier.weight(1f),
       ) {
