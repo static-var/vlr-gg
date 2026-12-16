@@ -46,6 +46,18 @@ class AskWireTest {
   }
 
   @Test
+  fun rejectedCardStillProtectsTheFallbackAnswer() {
+    val response = decodeAskResponse(
+      """
+        {"answer":"Red won.","answer_contains_spoilers":false,"kind":"structured",
+          "data":{"r1":{"type":"match","spoiler":true,"id":"invalid link"}}}
+      """.trimIndent(),
+    )
+    assertTrue(response.data.isEmpty())
+    assertTrue(response.answerContainsSpoilers)
+  }
+
+  @Test
   fun malformedOptionalLinksDoNotRemoveNamesOrScores() {
     val result = decodeAskResponse(
       """

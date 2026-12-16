@@ -49,11 +49,12 @@ internal fun AskResult.Answer.toAskResponse(): AskResponse {
   val answer = text.trim()
   check(answer.isNotEmpty()) { "Empty Ask answer" }
   val mode = kind.takeIf { it == "structured" || it == "generative" } ?: "text"
+  val flagged = (data as? JsonObject)?.values?.any { (it as? JsonObject)?.get("spoiler") == JsonPrimitive(true) }
   val cards = if (mode == "text") emptyMap() else data.decodeCards()
   return AskResponse(
     text = answer,
     kind = mode,
-    answerContainsSpoilers = answerContainsSpoilers,
+    answerContainsSpoilers = answerContainsSpoilers || flagged == true,
     data = cards,
     messages = if (mode == "text") emptyList() else messages.decodeMessages(),
     asOf = asOf,
