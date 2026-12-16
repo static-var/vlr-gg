@@ -32,12 +32,16 @@ import dev.staticvar.designsystem.prism.Prism
 import dev.staticvar.vlr.domain.repository.AskRateLimitException
 import dev.staticvar.vlr.domain.repository.AskRepository
 import dev.staticvar.vlr.domain.repository.AskResponse
+import dev.staticvar.vlr.sharedui.spoilers.LocalSpoilerMode
 import dev.staticvar.vlr.sharedui.spoilers.SpoilerModeButton
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.jetbrains.compose.resources.stringResource
 import vlr.feature_home.generated.resources.Res
 import vlr.feature_home.generated.resources.ask_close
+import vlr.feature_home.generated.resources.ask_demo
+import vlr.feature_home.generated.resources.ask_demo_hidden
+import vlr.feature_home.generated.resources.ask_demo_title
 import vlr.feature_home.generated.resources.ask_error
 import vlr.feature_home.generated.resources.ask_example
 import vlr.feature_home.generated.resources.ask_hint
@@ -50,6 +54,7 @@ import vlr.feature_home.generated.resources.ask_send
 import vlr.feature_home.generated.resources.ask_title
 
 internal sealed interface AskReply {
+  data object Demo : AskReply
   data object Loading : AskReply
   data object Failed : AskReply
   data object RateLimited : AskReply
@@ -69,8 +74,12 @@ internal suspend fun fetchAnswer(question: String, onAsk: suspend (String) -> As
 }
 
 @Composable
-internal fun AskButton(onAsk: suspend (String) -> AskResponse, onMatchSelected: (String) -> Unit) {
-  var pendingMatch by remember { mutableStateOf<String?>(null) }
+internal fun AskButton(
+  onAsk: suspend (String) -> AskResponse,
+  onMatchSelected: (String) -> Unit,
+  onPlayerSelected: (String) -> Unit,
+) {
+  var pendingNavigation by remember { mutableStateOf<(() -> Unit)?>(null) }
   var visible by remember { mutableStateOf(false) }
   val title = stringResource(Res.string.ask_title)
   PrismButton(onClick = { visible = true }, style = PrismButtonStyle.Alternate) {
@@ -79,10 +88,17 @@ internal fun AskButton(onAsk: suspend (String) -> AskResponse, onMatchSelected: 
 
   var question by remember { mutableStateOf("") }
   var reply by remember { mutableStateOf<AskReply?>(null) }
+  val demo = reply == AskReply.Demo
   val loading = reply == AskReply.Loading
   val tooLong = question.trim().length > AskRepository.MaxQueryLength
   val canSend = !loading && !tooLong && question.isNotBlank()
   val dismiss = { visible = false }
+  val navigate = { action: () -> Unit ->
+    if (visible) {
+      pendingNavigation = action
+      dismiss()
+    }
+  }
   val edit = { text: String ->
     question = text
     reply = null
@@ -97,21 +113,20 @@ internal fun AskButton(onAsk: suspend (String) -> AskResponse, onMatchSelected: 
     onDismissRequest = dismiss,
     onCollapsed = {
       edit("")
-      pendingMatch?.let { id ->
-        pendingMatch = null
-        onMatchSelected(id)
-      }
+      val action = pendingNavigation
+      pendingNavigation = null
+      action?.invoke()
     },
     paneTitle = title,
     header = {
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
-          text = title,
+          text = if (demo) stringResource(Res.string.ask_demo_title) else title,
           modifier = Modifier.weight(1f).semantics { heading() },
           color = Prism.color.titleColor,
           style = Prism.typography.sectionTitle,
         )
-        if ((reply as? AskReply.Answer)?.response?.hasResults == true) SpoilerModeButton()
+        if (demo || (reply as? AskReply.Answer)?.response?.hasResults == true) SpoilerModeButton()
       }
     },
     footer = {
@@ -120,15 +135,16 @@ internal fun AskButton(onAsk: suspend (String) -> AskResponse, onMatchSelected: 
         Text(stringResource(Res.string.ask_close))
       }
       PrismButton(
-        enabled = canSend,
+        enabled = demo || canSend,
+        style = if (demo) PrismButtonStyle.Secondary else PrismButtonStyle.Primary,
         onClick = {
           focus.clearFocus()
-          if (reply is AskReply.Answer) edit("") else submit()
+          if (demo || reply is AskReply.Answer) edit("") else submit()
         },
         modifier = Modifier.weight(1f),
       ) {
         val action = when (reply) {
-          is AskReply.Answer -> Res.string.ask_new
+          AskReply.Demo, is AskReply.Answer -> Res.string.ask_new
           AskReply.Failed, AskReply.RateLimited -> Res.string.ask_retry
           else -> Res.string.ask_send
         }
@@ -136,13 +152,28 @@ internal fun AskButton(onAsk: suspend (String) -> AskResponse, onMatchSelected: 
       }
     },
   ) {
-    AskField(question, loading, tooLong, onSend = submit, onEdit = edit)
-    AskStatus(reply, tooLong) { id ->
-      if (visible) {
-        pendingMatch = id
-        dismiss()
+    if (!demo) {
+      AskField(question, loading, tooLong, onSend = submit, onEdit = edit)
+      if (question.isBlank() && isAskDemoEnabled()) {
+        val focus = LocalFocusManager.current
+        PrismButton(
+          onClick = {
+            focus.clearFocus()
+            reply = AskReply.Demo
+          },
+          style = PrismButtonStyle.Alternate,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(stringResource(Res.string.ask_demo))
+        }
       }
     }
+    AskStatus(
+      reply,
+      tooLong,
+      onMatchSelected = { id -> navigate { onMatchSelected(id) } },
+      onPlayerSelected = { id -> navigate { onPlayerSelected(id) } },
+    )
   }
 }
 
@@ -193,9 +224,19 @@ private fun AskField(
 }
 
 @Composable
-private fun AskStatus(reply: AskReply?, tooLong: Boolean, onMatchSelected: (String) -> Unit) {
+private fun AskStatus(
+  reply: AskReply?,
+  tooLong: Boolean,
+  onMatchSelected: (String) -> Unit,
+  onPlayerSelected: (String) -> Unit,
+) {
   val status = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
   when (reply) {
+    AskReply.Demo -> if (LocalSpoilerMode.current.enabled) {
+      Text(stringResource(Res.string.ask_demo_hidden), status, style = Prism.typography.bodyLarge)
+    } else {
+      AskDemo(onMatchSelected, onPlayerSelected)
+    }
     is AskReply.Answer -> AskAnswer(reply.response, onMatchSelected, status)
     AskReply.Loading -> Text(stringResource(Res.string.ask_loading), status, style = Prism.typography.bodySmall)
     AskReply.Failed -> AskError(stringResource(Res.string.ask_error), status)

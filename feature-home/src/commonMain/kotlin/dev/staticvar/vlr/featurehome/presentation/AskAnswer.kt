@@ -96,7 +96,7 @@ internal fun answerComponents(answer: String, matchIds: Set<String> = emptySet()
   return A2uiUpdateComponentsMessage(SurfaceId, children + root)
 }
 
-private object AnswerColumn : A2uiComponent {
+internal object AnswerColumn : A2uiComponent {
   private val children = A2uiProperty.childList("children", required = true)
   private val fallback = A2uiProperty.string("fallback", required = true)
   override val name = "Answer"
@@ -118,7 +118,7 @@ private object AnswerColumn : A2uiComponent {
   }
 }
 
-private class AnswerMatch(
+internal class AnswerMatch(
   private val matches: Map<String, MatchPreview>,
   private val onMatchSelected: (String) -> Unit,
 ) : A2uiComponent {
