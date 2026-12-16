@@ -10,9 +10,9 @@ import kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class AskRefDto(
-  val id: String? = null,
+  val id: JsonElement? = null,
   val name: String,
-  val img: String? = null,
+  val img: JsonElement? = null,
   val tag: String? = null,
   val score: Int? = null,
 )
@@ -109,7 +109,7 @@ sealed interface AskCardDto {
   data class Roster(
     val team: AskRefDto,
     val players: List<JsonElement>,
-    @SerialName("match_id") val matchId: String? = null,
+    @SerialName("match_id") val matchId: JsonElement? = null,
     val spoiler: Boolean = false,
   ) : AskCardDto
 
@@ -144,7 +144,7 @@ sealed interface AskCardDto {
   data class PlayerStats(
     val scope: String,
     val rows: List<JsonElement>,
-    @SerialName("match_id") val matchId: String? = null,
+    @SerialName("match_id") val matchId: JsonElement? = null,
     val player: AskRefDto? = null,
     val team: JsonElement? = null,
   ) : AskCardDto
@@ -159,6 +159,6 @@ sealed interface AskCardDto {
     val groups: List<JsonElement>,
     @SerialName("left_team") val leftTeam: JsonElement? = null,
     @SerialName("right_team") val rightTeam: JsonElement? = null,
-    @SerialName("match_id") val matchId: String? = null,
+    @SerialName("match_id") val matchId: JsonElement? = null,
   ) : AskCardDto
 }

@@ -108,6 +108,10 @@ private fun JsonObject.hasString(key: String): Boolean {
   return value.isString && value.content.isNotBlank()
 }
 
+private fun JsonElement?.stringOrNull() = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+private fun JsonElement?.safeId() = stringOrNull().safeId()
+
 private fun String?.safeId() = this?.takeIf { id ->
   entityId.matches(id) && (!id.startsWith('0') || id.any { it !in '0'..'9' })
 }
@@ -116,7 +120,12 @@ private fun String.nonBlank() = trim().also { require(it.isNotEmpty()) }
 
 private fun String?.optionalText() = this?.trim()?.takeIf { it.isNotEmpty() }
 
-private fun AskRefDto.ref() = AskRef(id.safeId(), name.nonBlank(), img?.takeIf(imageUrl::matches), tag.optionalText())
+private fun AskRefDto.ref() = AskRef(
+  id.safeId(),
+  name.nonBlank(),
+  img.stringOrNull()?.takeIf(imageUrl::matches),
+  tag.optionalText(),
+)
 
 private fun JsonElement?.optionalRef() = this?.decodeOrNull(AskRefDto::ref)
 

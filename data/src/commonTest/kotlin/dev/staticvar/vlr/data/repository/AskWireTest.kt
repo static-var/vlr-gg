@@ -46,6 +46,32 @@ class AskWireTest {
   }
 
   @Test
+  fun malformedOptionalLinksDoNotRemoveNamesOrScores() {
+    val result = decodeAskResponse(
+      """
+        {"answer":"Red won.","kind":"structured","data":{
+          "r1":{"type":"match","id":"7","status":"completed","event":{"name":"Open","id":true},
+            "team1":{"name":"Red","score":2,"img":{},"id":123},"team2":{"name":"Blue","score":1}},
+          "r2":{"type":"player","player":{"id":"5","name":"A","img":[]}},
+          "r3":{"type":"roster","team":{"name":"Red"},"players":[{"name":"A","id":{}}],"match_id":7},
+          "r4":{"type":"player","player":{"id":5,"name":"B"}}
+        }}
+      """.trimIndent(),
+    )
+    val match = assertIs<AskCard.Match>(result.data["r1"]).preview
+    assertEquals("", match.eventId)
+    assertEquals("Red", match.team1.name)
+    assertEquals(2, match.team1.score)
+    assertNull(match.team1.id)
+    assertEquals("", match.team1.img)
+    assertNull(assertIs<AskCard.Player>(result.data["r2"]).player.img)
+    val roster = assertIs<AskCard.Roster>(result.data["r3"])
+    assertNull(roster.matchId)
+    assertNull(roster.players.single().id)
+    assertNull(result.data["r4"])
+  }
+
+  @Test
   fun playerProfilesAndStatsSurviveAnInvalidTeam() {
     val result = decodeAskResponse(
       """
