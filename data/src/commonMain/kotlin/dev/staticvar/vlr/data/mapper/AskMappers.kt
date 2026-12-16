@@ -18,6 +18,7 @@ import dev.staticvar.vlr.domain.model.TeamPreview
 import dev.staticvar.vlr.domain.repository.AskResponse
 import dev.staticvar.vlr.remotesource.ask.AskCardDto
 import dev.staticvar.vlr.remotesource.ask.AskMapScoreDto
+import dev.staticvar.vlr.remotesource.ask.AskMetricDto
 import dev.staticvar.vlr.remotesource.ask.AskMetricGroupDto
 import dev.staticvar.vlr.remotesource.ask.AskRefDto
 import dev.staticvar.vlr.remotesource.ask.AskResult
@@ -65,13 +66,27 @@ private fun JsonElement?.decodeCards(): Map<String, AskCard> {
     for ((key, value) in records) {
       if (size == 6) break
       if (!handle.matches(key)) continue
-      try {
-        put(key, askJson.decodeFromJsonElement<AskCardDto>(value).toDomain())
-      } catch (_: IllegalArgumentException) {
-        // A newer card type or invalid record must not discard the other records.
-      }
+      value.decodeOrNull(AskCardDto::toDomain)?.let { put(key, it) }
     }
   }
+}
+
+private inline fun <reified D, T : Any> JsonElement.decodeOrNull(convert: (D) -> T): T? = try {
+  convert(askJson.decodeFromJsonElement<D>(this))
+} catch (_: IllegalArgumentException) {
+  null
+}
+
+private inline fun <reified D, T : Any> List<JsonElement>.decodeRows(
+  convert: (D) -> T,
+  limit: Int = 10,
+  required: Boolean = true,
+): List<T> = buildList {
+  for (item in this@decodeRows) {
+    if (size == limit) break
+    item.decodeOrNull(convert)?.let { add(it) }
+  }
+  require(!required || isNotEmpty())
 }
 
 private fun JsonElement?.decodeMessages(): List<String> {
@@ -99,7 +114,9 @@ private fun String?.safeId() = this?.takeIf { id ->
 
 private fun String.nonBlank() = trim().also { require(it.isNotEmpty()) }
 
-private fun AskRefDto.ref(): AskRef = AskRef(id.safeId(), name.nonBlank(), img?.takeIf(imageUrl::matches), tag)
+private fun String?.optionalText() = this?.trim()?.takeIf { it.isNotEmpty() }
+
+private fun AskRefDto.ref() = AskRef(id.safeId(), name.nonBlank(), img?.takeIf(imageUrl::matches), tag.optionalText())
 
 private fun AskRefDto.entity(): AskRef = ref().also { requireNotNull(it.id) }
 
@@ -107,22 +124,30 @@ private fun AskCardDto.toDomain(): AskCard = when (this) {
   is AskCardDto.Match -> match()
   is AskCardDto.Team -> AskCard.Team(
     team = team.entity(),
-    region = region,
+    region = region.optionalText(),
     worldRank = worldRank.positive(),
     regionRank = regionRank.positive(),
     wins = wins.nonNegative(),
     losses = losses.nonNegative(),
     spoiler = spoiler || worldRank != null || regionRank != null || wins != null || losses != null,
   )
-  is AskCardDto.Player -> AskCard.Player(player.entity(), country, team?.ref(), spoiler)
-  is AskCardDto.Event -> AskCard.Event(event.entity(), subtitle, dates, location, prize, status, spoiler)
-  is AskCardDto.Roster -> AskCard.Roster(team.ref(), players.bounded().map { it.ref() }, matchId.safeId(), spoiler)
-  is AskCardDto.Rankings -> AskCard.Rankings(scope.nonBlank(), rows.bounded().map { it.row() })
-  is AskCardDto.Standings -> AskCard.Standings(scope.nonBlank(), rows.bounded().map { it.row() }, event?.ref())
+  is AskCardDto.Player -> AskCard.Player(player.entity(), country.optionalText(), team?.ref(), spoiler)
+  is AskCardDto.Event -> AskCard.Event(
+    event = event.entity(),
+    subtitle = subtitle.optionalText(),
+    dates = dates.optionalText(),
+    location = location.optionalText(),
+    prize = prize.optionalText(),
+    status = status.optionalText(),
+    spoiler = spoiler,
+  )
+  is AskCardDto.Roster -> AskCard.Roster(team.ref(), players.decodeRows(AskRefDto::ref), matchId.safeId(), spoiler)
+  is AskCardDto.Rankings -> AskCard.Rankings(scope.nonBlank(), rows.decodeRows(AskStandingRowDto::row))
+  is AskCardDto.Standings -> AskCard.Standings(scope.nonBlank(), rows.decodeRows(AskStandingRowDto::row), event?.ref())
   is AskCardDto.HeadToHead -> headToHead()
   is AskCardDto.PlayerStats -> AskCard.PlayerStats(
     scope = scope.nonBlank(),
-    rows = rows.bounded().map { it.line() },
+    rows = rows.decodeRows(AskStatLineDto::line),
     matchId = matchId.safeId(),
     player = player?.ref(),
   )
@@ -131,38 +156,37 @@ private fun AskCardDto.toDomain(): AskCard = when (this) {
     left = left.ref(),
     right = right.ref(),
     scope = scope.nonBlank(),
-    groups = groups.bounded(7).map { it.group() },
+    groups = groups.decodeRows(AskMetricGroupDto::group, limit = 7),
     leftTeam = leftTeam?.ref(),
     rightTeam = rightTeam?.ref(),
     matchId = matchId.safeId(),
   )
 }
 
-private fun <T> List<T>.bounded(max: Int = 10): List<T> = also { require(size in 1..max) }
-
 private fun AskCardDto.Match.match(): AskCard.Match {
-  require(time == null || date == null)
-  time?.let { Instant.parse(it) }
-  date?.let { LocalDate.parse(it) }
-  require(maps.size <= 7)
+  val start = time.optionalText()
+  val day = date.optionalText()
+  require(start == null || day == null)
+  start?.let { Instant.parse(it) }
+  day?.let { LocalDate.parse(it) }
   val state = status.toMatchStatus()
   val preview = MatchPreview(
     id = requireNotNull(id.safeId()),
     event = event.name.nonBlank(),
     eventId = event.id.safeId().orEmpty(),
-    series = series.orEmpty(),
-    time = time,
+    series = series?.trim().orEmpty(),
+    time = start,
     status = state,
     team1 = team1.side(team2.score.takeIf { state == MatchStatus.COMPLETED }),
     team2 = team2.side(team1.score.takeIf { state == MatchStatus.COMPLETED }),
-    currentMap = currentMap?.takeIf { state == MatchStatus.LIVE }?.mapScore()?.let {
+    currentMap = currentMap?.takeIf { state == MatchStatus.LIVE }?.decodeOrNull(AskMapScoreDto::mapScore)?.let {
       CurrentMatchMap(it.name, null, it.left, it.right)
     },
   )
   return AskCard.Match(
     preview = preview,
-    date = date,
-    maps = maps.map { it.mapScore() },
+    date = day,
+    maps = maps.decodeRows(AskMapScoreDto::mapScore, limit = 7, required = false),
     spoiler = spoiler || state != MatchStatus.UPCOMING || team1.score != null || team2.score != null ||
       currentMap != null || maps.isNotEmpty(),
   )
@@ -199,7 +223,6 @@ private fun AskStandingRowDto.row() = AskStandingRow(
 
 private fun AskCardDto.HeadToHead.headToHead(): AskCard.HeadToHead {
   require(played >= 0 && won >= 0 && lost >= 0 && unscored >= 0 && played.toLong() == won.toLong() + lost + unscored)
-  require(matches.size <= 5)
   return AskCard.HeadToHead(
     left = left.ref(),
     right = right.ref(),
@@ -208,15 +231,15 @@ private fun AskCardDto.HeadToHead.headToHead(): AskCard.HeadToHead {
     won = won,
     lost = lost,
     unscored = unscored,
-    matches = matches.map { it.match() },
+    matches = matches.decodeRows(AskCardDto.Match::match, limit = 5, required = false),
     probability = probability?.also { require(it in 0.0..1.0) },
   )
 }
 
 private fun AskStatLineDto.line() = AskStatLine(
   player = player?.ref(),
-  agent = agent,
-  map = map,
+  agent = agent.optionalText(),
+  map = map.optionalText(),
   kills = kills.nonNegative(),
   deaths = deaths.nonNegative(),
   assists = assists.nonNegative(),
@@ -225,12 +248,14 @@ private fun AskStatLineDto.line() = AskStatLine(
   kast = kast,
   rating = rating,
   firstKills = firstKills.nonNegative(),
-)
+).also { line ->
+  require(line.player != null || line.agent != null || line.map != null)
+  require(listOf(kills, deaths, assists, acs, adr, kast, rating, firstKills).any { it != null })
+}
 
 private fun AskMetricGroupDto.group() = AskMetricGroup(
   name = name.nonBlank(),
-  metrics = metrics.bounded().map {
-    require(it.key in metricKeys)
-    AskMetric(it.key, it.left, it.right)
-  },
+  metrics = metrics.decodeRows(AskMetricDto::metric),
 )
+
+private fun AskMetricDto.metric() = AskMetric(key.also { require(it in metricKeys) }, left, right)

@@ -6,6 +6,7 @@ package dev.staticvar.vlr.remotesource.ask
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class AskRefDto(
@@ -46,11 +47,12 @@ data class AskStatLineDto(
 )
 
 @Serializable
-data class AskMetricGroupDto(val name: String, val metrics: List<AskMetricDto>)
+data class AskMetricGroupDto(val name: String, val metrics: List<JsonElement>)
 
 @Serializable
 data class AskMetricDto(val key: String, val left: Double, val right: Double)
 
+// Decode nested lists one record at a time so a bad row cannot invalidate its siblings.
 @Serializable
 sealed interface AskCardDto {
   @Serializable
@@ -64,8 +66,8 @@ sealed interface AskCardDto {
     val date: String? = null,
     val team1: AskRefDto,
     val team2: AskRefDto,
-    @SerialName("current_map") val currentMap: AskMapScoreDto? = null,
-    val maps: List<AskMapScoreDto> = emptyList(),
+    @SerialName("current_map") val currentMap: JsonElement? = null,
+    val maps: List<JsonElement> = emptyList(),
     val spoiler: Boolean = false,
   ) : AskCardDto
 
@@ -106,20 +108,20 @@ sealed interface AskCardDto {
   @SerialName("roster")
   data class Roster(
     val team: AskRefDto,
-    val players: List<AskRefDto>,
+    val players: List<JsonElement>,
     @SerialName("match_id") val matchId: String? = null,
     val spoiler: Boolean = false,
   ) : AskCardDto
 
   @Serializable
   @SerialName("rankings")
-  data class Rankings(val scope: String, val rows: List<AskStandingRowDto>) : AskCardDto
+  data class Rankings(val scope: String, val rows: List<JsonElement>) : AskCardDto
 
   @Serializable
   @SerialName("standings")
   data class Standings(
     val scope: String,
-    val rows: List<AskStandingRowDto>,
+    val rows: List<JsonElement>,
     val event: AskRefDto? = null,
   ) : AskCardDto
 
@@ -133,7 +135,7 @@ sealed interface AskCardDto {
     val won: Int,
     val lost: Int,
     val unscored: Int,
-    val matches: List<Match> = emptyList(),
+    val matches: List<JsonElement> = emptyList(),
     val probability: Double? = null,
   ) : AskCardDto
 
@@ -141,7 +143,7 @@ sealed interface AskCardDto {
   @SerialName("player_stats")
   data class PlayerStats(
     val scope: String,
-    val rows: List<AskStatLineDto>,
+    val rows: List<JsonElement>,
     @SerialName("match_id") val matchId: String? = null,
     val player: AskRefDto? = null,
   ) : AskCardDto
@@ -153,7 +155,7 @@ sealed interface AskCardDto {
     val left: AskRefDto,
     val right: AskRefDto,
     val scope: String,
-    val groups: List<AskMetricGroupDto>,
+    val groups: List<JsonElement>,
     @SerialName("left_team") val leftTeam: AskRefDto? = null,
     @SerialName("right_team") val rightTeam: AskRefDto? = null,
     @SerialName("match_id") val matchId: String? = null,

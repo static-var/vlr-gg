@@ -10,6 +10,7 @@ import dev.staticvar.vlr.domain.model.AskCard
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AskWireTest {
@@ -42,5 +43,73 @@ class AskWireTest {
     assertEquals("Summit", comparison.groups.single().name)
     assertEquals(26.0, comparison.groups.single().metrics.single().right)
     assertTrue(result.data.values.all { it.spoiler })
+  }
+
+  @Test
+  fun keepsTheTallyAndUsableMapScoresWhenAnEncounterIsIncomplete() {
+    val result = decodeAskResponse(
+      """
+        {"answer":"A leads.","kind":"structured","data":{
+          "r1":{"type":"head_to_head","left":{"name":"A"},"right":{"name":"B"},"scope":"All",
+            "played":3,"won":2,"lost":1,"unscored":0,"matches":[
+              {"id":"11","event":{"name":"Open"}},
+              {"id":"12","event":{"name":"Open"},"status":"completed","team1":{"name":"A"},"team2":{"name":"B"},
+                "date":"2026-01-10","time":"2026-01-10T10:00:00Z"},
+              {"id":"13","event":{"name":"Open"},"status":"completed","team1":{"name":"A"},"team2":{"name":"B"},
+                "maps":[null,{"name":"Haven","left":-1},{"name":"Lotus","left":13,"right":7}]}
+            ]},
+          "r2":{"type":"head_to_head","left":{"name":"A"},"right":{"name":"B"},"scope":"All",
+            "played":3,"won":2,"lost":2,"unscored":0}
+        }}
+      """.trimIndent(),
+    )
+    val history = assertIs<AskCard.HeadToHead>(result.data["r1"])
+    assertEquals(3, history.played)
+    assertEquals(2, history.won)
+    val match = history.matches.single()
+    assertEquals("13", match.preview.id)
+    assertEquals("Lotus", match.maps.single().name)
+    assertNull(result.data["r2"])
+  }
+
+  @Test
+  fun keepsKnownComparisonMetricsAndDropsEmptyGroups() {
+    val result = decodeAskResponse(
+      """
+        {"answer":"Compare A and B.","kind":"generative","data":{
+          "r1":{"type":"comparison","subject":"player","left":{"name":"A"},"right":{"name":"B"},
+            "scope":"Final","groups":[
+              {"name":"Haven","metrics":[{"key":"future","left":2,"right":3}]},
+              {"name":"Lotus","metrics":[{"key":"kd","left":2,"right":3},
+                {"key":"acs","left":"unknown"},{"key":"kills","left":19,"right":15}]}
+            ]}
+        }}
+      """.trimIndent(),
+    )
+    val group = assertIs<AskCard.Comparison>(result.data["r1"]).groups.single()
+    assertEquals("Lotus", group.name)
+    assertEquals("kills", group.metrics.single().key)
+  }
+
+  @Test
+  fun capsValidRowsInOrderAndTreatsBlankEventFieldsAsAbsent() {
+    val rows = (1..11).joinToString(",") { """{"team":{"name":"Team $it"},"rank":$it}""" }
+    val result = decodeAskResponse(
+      """
+        {"answer":"League standings.","kind":"structured","data":{
+          "r1":{"type":"standings","scope":"League","rows":[{},{"team":{"name":"A"},"rank":0},$rows]},
+          "r2":{"type":"event","event":{"id":"12","name":"League","tag":" "},"subtitle":"","location":"  "},
+          "r3":{"type":"roster","team":{"name":"A"},"players":[null,{"name":" "}]},
+          "r4":{"type":"player_stats","scope":"Lotus","rows":[{},{"player":{"name":"B"},"kills":0}]}
+        }}
+      """.trimIndent(),
+    )
+    assertEquals((1..10).toList(), assertIs<AskCard.Standings>(result.data["r1"]).rows.map { it.rank })
+    val event = assertIs<AskCard.Event>(result.data["r2"])
+    assertNull(event.event.tag)
+    assertNull(event.subtitle)
+    assertNull(event.location)
+    assertNull(result.data["r3"])
+    assertEquals(0, assertIs<AskCard.PlayerStats>(result.data["r4"]).rows.single().kills)
   }
 }
