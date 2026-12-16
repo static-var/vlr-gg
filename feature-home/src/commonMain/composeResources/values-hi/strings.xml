@@ -1,6 +1,8 @@
 <resources>
     <string name="ask_hidden">नतीजे छिपे हैं। देखने के लिए स्पॉइलर बटन दबाएँ।</string>
     <string name="ask_title">पूछें</string>
+    <string name="ask_demo">A2UI डेमो आज़माएँ</string>
+    <string name="ask_demo_title">A2UI डेमो · उदाहरण मैच</string>
     <string name="ask_hint">किसी टीम, खिलाड़ी, मैच या इवेंट के बारे में पूछें</string>
     <string name="ask_example">Paper Rex की टीम में कौन-कौन से खिलाड़ी हैं?</string>
     <string name="ask_loading">जवाब खोजा जा रहा है…</string>

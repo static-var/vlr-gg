@@ -1,6 +1,8 @@
 <resources>
     <string name="ask_hidden">Sonuçlar gizli. Görmek için spoiler düğmesine dokunun.</string>
     <string name="ask_title">Sor</string>
+    <string name="ask_demo">A2UI demosunu dene</string>
+    <string name="ask_demo_title">A2UI demosu · Örnek maç</string>
     <string name="ask_hint">Bir takım, oyuncu, maç veya etkinlik hakkında soru sorun</string>
     <string name="ask_example">Paper Rex kadrosunda kimler var?</string>
     <string name="ask_loading">Yanıt aranıyor…</string>

@@ -1,6 +1,8 @@
 <resources>
     <string name="ask_hidden">Результаты скрыты. Нажмите кнопку спойлеров, чтобы показать их.</string>
     <string name="ask_title">Спросить</string>
+    <string name="ask_demo">Попробовать демо A2UI</string>
+    <string name="ask_demo_title">Демо A2UI · Пример матча</string>
     <string name="ask_hint">Спросите о команде, игроке, матче или турнире</string>
     <string name="ask_example">Кто входит в состав Paper Rex?</string>
     <string name="ask_loading">Идёт поиск ответа…</string>

@@ -1,6 +1,8 @@
 <resources>
     <string name="ask_hidden">Resultados ocultos. Usa el botón de spoilers para mostrarlos.</string>
     <string name="ask_title">Preguntar</string>
+    <string name="ask_demo">Probar la demo de A2UI</string>
+    <string name="ask_demo_title">Demo de A2UI · Partido de ejemplo</string>
     <string name="ask_hint">Pregunta por un equipo, jugador, partido o evento</string>
     <string name="ask_example">¿Quiénes forman parte de la plantilla de Paper Rex?</string>
     <string name="ask_loading">Buscando la respuesta…</string>
