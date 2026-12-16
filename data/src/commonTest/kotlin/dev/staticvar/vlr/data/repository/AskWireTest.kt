@@ -57,6 +57,9 @@ class AskWireTest {
       """{"type":"match","status":"upcoming","current_map":{"name":"Lotus"}}""",
       """{"type":"match","status":"upcoming","maps":[{"name":"Bind","left":13}]}""",
       """{"type":"match","status":"upcoming","maps":{"name":"Bind","left":13,"right":7}}""",
+      """{"type":"unknown","maps":[{"name":"Bind","left":13,"right":7}]}""",
+      """{"current_map":{"name":"Lotus","left":7,"right":5}}""",
+      """{"maps":{"name":"Bind","left":13}}""",
       """{"type":"unknown","matches":[{"status":"upcoming","team1":{"score":2}}]}""",
       """{"type":"team","team":{"name":"Red"},"wins":2}""",
       """{"type":"rankings","rows":[]}""",
@@ -73,12 +76,27 @@ class AskWireTest {
   }
 
   @Test
+  fun unexpectedDataCannotExposeResultsButEmptyDataDoesNotHideProse() {
+    fun fallback(data: String) = decodeAskResponse(
+      """{"answer":"Answer","kind":"structured","answer_contains_spoilers":false,"data":$data}""",
+    )
+    val result = fallback("""[{"type":"match","status":"completed","team1":{"score":2},"team2":{"score":1}}]""")
+    assertTrue(result.data.isEmpty())
+    assertTrue(result.answerContainsSpoilers)
+    for (empty in listOf("null", "{}", "[]")) {
+      assertFalse(fallback(empty).answerContainsSpoilers, empty)
+    }
+    assertFalse(decodeAskResponse("""{"answer":"Answer"}""").answerContainsSpoilers)
+  }
+
+  @Test
   fun rejectedUpcomingMatchWithoutResultsKeepsTheScheduleVisible() {
     val response = decodeAskResponse(
       """
         {"answer":"Tomorrow.","kind":"structured","data":{
           "r1":{"type":"match","id":"bad id","status":"TBD","team1":{"score":null},"maps":[],"current_map":null},
-          "r2":{"type":"team","team":{"name":"Red"},"wins":null}
+          "r2":{"type":"team","team":{"name":"Red"},"wins":null},
+          "r3":{"type":"unknown","maps":[],"current_map":null}
         }}
       """.trimIndent(),
     )

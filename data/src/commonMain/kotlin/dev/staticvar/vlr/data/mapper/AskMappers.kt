@@ -65,36 +65,35 @@ internal fun AskResult.Answer.toAskResponse(): AskResponse {
 
 // A rejected card or encounter can still disclose a result in the fallback text.
 private fun JsonElement?.containsSpoilers(): Boolean {
-  val records = this as? JsonObject ?: return false
-  return records.values.any { value ->
-    val card = value as? JsonObject ?: return@any false
+  if (this !is JsonObject) return hasUnverifiedContent()
+  return values.any { card ->
+    if (card !is JsonObject) return@any card.hasUnverifiedContent()
     card.isSpoiler() || when (val matches = card["matches"]) {
       null, JsonNull -> false
-      is JsonArray -> matches.any { it !is JsonObject || it.isMatchSpoiler() }
+      is JsonArray -> matches.any { it !is JsonObject || it.isSpoiler(encounter = true) }
       else -> true
     }
   }
 }
 
-private fun JsonObject.isSpoiler(): Boolean {
+private fun JsonObject.isSpoiler(encounter: Boolean = false): Boolean {
+  if (hasSpoilerFlag() || hasValue("current_map") || this["maps"].hasUnverifiedContent()) return true
+  if (this["team1"].hasScore() || this["team2"].hasScore()) return true
+  if (hasValue("world_rank") || hasValue("region_rank") || hasValue("wins") || hasValue("losses")) return true
   val type = this["type"].stringOrNull()
-  if ((type == "match" || "team1" in this || "team2" in this) && isMatchSpoiler()) return true
-  if (hasSpoilerFlag()) return true
+  val match = encounter || type == "match" || "team1" in this || "team2" in this
+  if (match && this["status"].stringOrNull()?.toMatchStatus() != MatchStatus.UPCOMING) return true
   return when (type) {
-    "team" -> hasValue("world_rank") || hasValue("region_rank") || hasValue("wins") || hasValue("losses")
     "rankings", "standings", "head_to_head", "player_stats", "comparison" -> true
     else -> false
   }
 }
 
-private fun JsonObject.isMatchSpoiler(): Boolean {
-  if (hasSpoilerFlag() || this["status"].stringOrNull()?.toMatchStatus() != MatchStatus.UPCOMING) return true
-  if (hasValue("current_map") || this["team1"].hasScore() || this["team2"].hasScore()) return true
-  return when (val maps = this["maps"]) {
-    null, JsonNull -> false
-    is JsonArray -> maps.isNotEmpty()
-    else -> true
-  }
+// Only missing, null or empty lists are safe when a collection cannot be validated.
+private fun JsonElement?.hasUnverifiedContent(): Boolean = when (this) {
+  null, JsonNull -> false
+  is JsonArray -> isNotEmpty()
+  else -> true
 }
 
 private fun JsonElement?.hasScore(): Boolean = when (this) {
