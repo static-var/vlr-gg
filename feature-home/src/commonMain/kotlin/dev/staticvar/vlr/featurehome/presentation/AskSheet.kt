@@ -44,6 +44,7 @@ import vlr.feature_home.generated.resources.ask_demo
 import vlr.feature_home.generated.resources.ask_demo_title
 import vlr.feature_home.generated.resources.ask_error
 import vlr.feature_home.generated.resources.ask_example
+import vlr.feature_home.generated.resources.ask_hidden
 import vlr.feature_home.generated.resources.ask_hint
 import vlr.feature_home.generated.resources.ask_limit
 import vlr.feature_home.generated.resources.ask_loading
@@ -86,9 +87,9 @@ internal fun AskButton(
     Text(title, maxLines = 1)
   }
 
-  var draft by remember { mutableStateOf("") }
-  var followUp by remember { mutableStateOf<String?>(null) }
-  val question = followUp ?: draft
+  var question by remember { mutableStateOf("") }
+  var fromFollowUp by remember { mutableStateOf(false) }
+  val hideQuestion = fromFollowUp && LocalSpoilerMode.current.enabled
   var reply by remember { mutableStateOf<AskReply?>(null) }
   val demo = reply == AskReply.Demo
   val loading = reply == AskReply.Loading
@@ -102,8 +103,8 @@ internal fun AskButton(
     }
   }
   val edit = { text: String ->
-    draft = text
-    followUp = null
+    question = text
+    if (text.isBlank()) fromFollowUp = false
     reply = null
   }
   val submit = { if (canSend && reply !is AskReply.Answer) reply = AskReply.Loading }
@@ -134,33 +135,41 @@ internal fun AskButton(
           style = Prism.typography.sectionTitle,
         )
         val answer = (reply as? AskReply.Answer)?.response
-        if (demo || followUp != null || remember(answer) { answer?.needsSpoilerControl == true }) SpoilerModeButton()
+        if (demo || fromFollowUp || remember(answer) { answer?.needsSpoilerControl == true }) SpoilerModeButton()
       }
     },
     footer = {
       val focus = LocalFocusManager.current
-      PrismButton(onClick = dismiss, style = PrismButtonStyle.Secondary) {
-        Text(stringResource(Res.string.ask_close))
+      val retry = reply == AskReply.Failed || reply == AskReply.RateLimited
+      val startNew = demo || reply is AskReply.Answer || (hideQuestion && reply == null)
+      val resetInsteadOfClose = hideQuestion && retry
+      PrismButton(
+        onClick = { if (resetInsteadOfClose) edit("") else dismiss() },
+        style = PrismButtonStyle.Secondary,
+      ) {
+        Text(stringResource(if (resetInsteadOfClose) Res.string.ask_new else Res.string.ask_close))
       }
       PrismButton(
-        enabled = demo || canSend,
+        enabled = startNew || canSend,
         style = if (demo) PrismButtonStyle.Secondary else PrismButtonStyle.Primary,
         onClick = {
           focus.clearFocus()
-          if (demo || reply is AskReply.Answer) edit("") else submit()
+          if (startNew) edit("") else submit()
         },
         modifier = Modifier.weight(1f),
       ) {
-        val action = when (reply) {
-          AskReply.Demo, is AskReply.Answer -> Res.string.ask_new
-          AskReply.Failed, AskReply.RateLimited -> Res.string.ask_retry
+        val action = when {
+          startNew -> Res.string.ask_new
+          retry -> Res.string.ask_retry
           else -> Res.string.ask_send
         }
         Text(stringResource(action))
       }
     },
   ) {
-    if (!demo && (followUp == null || !LocalSpoilerMode.current.enabled)) {
+    if (hideQuestion && reply == null) {
+      Text(stringResource(Res.string.ask_hidden), style = Prism.typography.bodySmall)
+    } else if (!demo && !hideQuestion) {
       AskField(question, loading, tooLong, onSend = submit, onEdit = edit)
       if (question.isBlank() && decodeSample != null && isAskDemoEnabled()) {
         val focus = LocalFocusManager.current
@@ -183,7 +192,8 @@ internal fun AskButton(
       navigate = open,
       onFollowUp = { next ->
         if (visible && reply is AskReply.Answer) {
-          followUp = next
+          question = next
+          fromFollowUp = true
           reply = AskReply.Loading
         }
       },

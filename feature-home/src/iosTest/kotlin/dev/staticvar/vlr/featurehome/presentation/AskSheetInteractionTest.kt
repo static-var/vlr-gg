@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.text.AnnotatedString
 import dev.staticvar.designsystem.prism.PrismTheme
 import dev.staticvar.vlr.domain.model.AskCard
 import dev.staticvar.vlr.domain.model.AskRef
@@ -27,6 +28,7 @@ class AskSheetInteractionTest {
   fun submittedSuggestionStaysHiddenThroughRetryAndEventNavigation() = runComposeUiTest {
     val example = "Who is on the Paper Rex roster?"
     val followUp = "How did LOUD win?"
+    val edited = "How did LOUD win the final?"
     val create = """{"version":"v0.9","createSurface":{"surfaceId":"ask","catalogId":"urn:dev.staticvar.vlr:ask"}}"""
     val suggestion = AskResponse(
       text = "Paper Rex played in the final.",
@@ -69,7 +71,7 @@ class AskSheetInteractionTest {
               questions += question
               when (questions.size) {
                 1 -> suggestion
-                2 -> error("Network unavailable")
+                2, 3 -> error("Network unavailable")
                 else -> event
               }
             },
@@ -98,16 +100,23 @@ class AskSheetInteractionTest {
     onNodeWithText(followUp).assertDoesNotExist()
     toggleSpoilers()
     tap(followUp)
-    onNodeWithText(followUp).assertExists()
+    onNodeWithText(followUp).performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString(edited)) }
     toggleSpoilers()
-    onNodeWithText(followUp).assertDoesNotExist()
+    onNodeWithText(edited).assertDoesNotExist()
+    onNodeWithText("New question").assertExists()
+    toggleSpoilers()
+    onNodeWithText(edited).assertExists()
+    tap("Send")
+    toggleSpoilers()
+    onNodeWithText(edited).assertDoesNotExist()
+    onNodeWithText("New question").assertExists()
     tap("Try again")
-    assertEquals(listOf(example, followUp, followUp), questions)
-    onNodeWithText(followUp).assertDoesNotExist()
+    assertEquals(listOf(example, followUp, edited, edited), questions)
+    onNodeWithText(edited).assertDoesNotExist()
     toggleSpoilers()
-    onNodeWithText(followUp).assertExists()
+    onNodeWithText(edited).assertExists()
     toggleSpoilers()
-    onNodeWithText(followUp).assertDoesNotExist()
+    onNodeWithText(edited).assertDoesNotExist()
     tap("Champions")
     onNodeWithText("Close").assertDoesNotExist()
     assertEquals(AskDestination.Event("2766"), destination)
