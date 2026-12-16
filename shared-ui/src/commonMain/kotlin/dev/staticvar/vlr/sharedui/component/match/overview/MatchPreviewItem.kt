@@ -48,6 +48,7 @@ import dev.staticvar.vlr.domain.model.MatchStatus
 import dev.staticvar.vlr.domain.model.TeamPreview
 import dev.staticvar.vlr.sharedui.component.common.FavoriteTicketCardBox
 import dev.staticvar.vlr.sharedui.component.common.SharedNetworkIcon
+import dev.staticvar.vlr.sharedui.component.common.formatMatchPreviewDay
 import dev.staticvar.vlr.sharedui.component.common.formatMatchPreviewTime
 import dev.staticvar.vlr.sharedui.component.match.MatchFavoriteReasons
 import dev.staticvar.vlr.sharedui.component.match.MatchSharedContent
@@ -87,9 +88,10 @@ public fun MatchPreviewSheetItem(
   matchPreview: MatchPreview,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
+  date: String? = null,
 ) {
   WithoutMatchTransitions {
-    MatchPreviewCard(matchPreview, modifier, onClick, showTeamLogos = true)
+    MatchPreviewCard(matchPreview, modifier, onClick, showTeamLogos = true, date = date)
   }
 }
 
@@ -99,6 +101,7 @@ private fun MatchPreviewCard(
   modifier: Modifier,
   onClick: (() -> Unit)?,
   showTeamLogos: Boolean,
+  date: String? = null,
   onLongClick: (() -> Unit)? = null,
   isSharing: Boolean = false,
   footerAction: (@Composable () -> Unit)? = null,
@@ -139,7 +142,7 @@ private fun MatchPreviewCard(
             overflow = TextOverflow.Ellipsis,
           )
         }
-        val time = formatMatchPreviewTime(isoUtcTime = matchPreview.time)
+        val time = formatMatchPreviewTime(isoUtcTime = matchPreview.time) ?: date?.let { formatMatchPreviewDay(it) }
         when (matchPreview.status) {
           MatchStatus.LIVE -> PrismTag(
             text = stringResource(Res.string.match_event_live),

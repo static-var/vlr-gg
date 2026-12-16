@@ -5,6 +5,7 @@
 package dev.staticvar.vlr.sharedui.component.common
 
 import androidx.compose.runtime.Composable
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.Month
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -12,6 +13,7 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import vlr.shared_ui.generated.resources.Res
 import vlr.shared_ui.generated.resources.format_match_preview_date
+import vlr.shared_ui.generated.resources.format_match_preview_day
 import vlr.shared_ui.generated.resources.format_month_apr
 import vlr.shared_ui.generated.resources.format_month_aug
 import vlr.shared_ui.generated.resources.format_month_dec
@@ -36,6 +38,12 @@ public fun formatMatchPreviewTime(isoUtcTime: String?, timeZone: TimeZone = Time
     dateTime.hour.twoDigits(),
     dateTime.minute.twoDigits(),
   )
+}
+
+@Composable
+internal fun formatMatchPreviewDay(isoDate: String): String? {
+  val date = runCatching { LocalDate.parse(isoDate) }.getOrNull() ?: return null
+  return stringResource(Res.string.format_match_preview_day, previewMonthName(date.month), date.dayOfMonth, date.year)
 }
 
 internal fun parseMatchPreviewTime(
