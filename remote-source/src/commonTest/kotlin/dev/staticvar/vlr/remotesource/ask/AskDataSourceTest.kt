@@ -19,6 +19,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -26,16 +27,34 @@ import kotlin.test.assertFalse
 
 class AskDataSourceTest {
   @Test
-  fun postsTheQuestionAsJsonAndReadsOnlyTheAnswer() = runTest {
+  fun postsOnlyTheQuestionAndKeepsTheCardAndLayoutPayloads() = runTest {
+    val cards = """{"r1":{"type":"team","team":{"name":"Team A","id":"2"}}}"""
+    val messages = """[{"version":"v0.9","createSurface":{"surfaceId":"ask"}}]"""
     val client = client { request ->
       assertEquals(HttpMethod.Post, request.method)
       assertEquals("https://api.example/api/v1/ask/", request.url.toString())
       assertEquals("test-token", request.headers[HttpHeaders.Authorization])
       assertEquals("""{"query":"Who won?"}""", request.body.toByteArray().decodeToString())
-      respond("""{"answer":"Team A","tools_used":[],"model":"debug"}""", headers = jsonHeaders())
+      respond(
+        """
+          {"answer":"Team A","kind":"structured","answer_contains_spoilers":true,
+           "as_of":"2026-10-16T11:00:00Z","data":$cards,"messages":$messages,"tools_used":[],"model":"debug"}
+        """.trimIndent(),
+        headers = jsonHeaders(),
+      )
     }
     client.use {
-      assertEquals(AskResult.Answer("Team A"), AskDataSourceImpl(it).ask("Who won?"))
+      assertEquals(
+        AskResult.Answer(
+          text = "Team A",
+          kind = "structured",
+          answerContainsSpoilers = true,
+          asOf = "2026-10-16T11:00:00Z",
+          data = Json.parseToJsonElement(cards),
+          messages = Json.parseToJsonElement(messages),
+        ),
+        AskDataSourceImpl(it).ask("Who won?"),
+      )
     }
   }
 

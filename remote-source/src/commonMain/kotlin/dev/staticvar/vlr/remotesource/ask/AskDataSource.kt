@@ -15,14 +15,25 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 fun interface AskDataSource {
   suspend fun ask(query: String): AskResult
 }
 
 sealed interface AskResult {
-  data class Answer(val text: String) : AskResult
+  @Serializable
+  data class Answer(
+    @SerialName("answer") val text: String,
+    val kind: String = "text",
+    @SerialName("answer_contains_spoilers") val answerContainsSpoilers: Boolean = false,
+    @SerialName("as_of") val asOf: String? = null,
+    val data: JsonElement? = null,
+    val messages: JsonElement? = null,
+  ) : AskResult
+
   data object RateLimited : AskResult
 }
 
@@ -42,12 +53,9 @@ internal class AskDataSourceImpl(private val client: HttpClient) : AskDataSource
     }
     if (response.status == HttpStatusCode.TooManyRequests) return AskResult.RateLimited
     check(response.status.isSuccess()) { "Ask failed with HTTP ${response.status.value}" }
-    return AskResult.Answer(response.body<AskResponse>().answer)
+    return response.body<AskResult.Answer>()
   }
 }
 
 @Serializable
 private data class AskRequest(val query: String)
-
-@Serializable
-private data class AskResponse(val answer: String)
