@@ -34,21 +34,27 @@ class AskMatchCardTest {
       eventId = "3",
     )
     val maps = listOf(AskMapScore("Lotus", 13, 8), AskMapScore("Haven", null, 13))
-    val status = mutableStateOf(MatchStatus.LIVE)
+    val preview = mutableStateOf(match)
     val hidden = mutableStateOf(false)
     setContent {
       PrismTheme {
         CompositionLocalProvider(LocalSpoilerMode provides SpoilerMode(hidden.value) {}) {
-          AskMatchCard(AskCard.Match(match.copy(status = status.value), maps = maps), navigate = {})
+          AskMatchCard(AskCard.Match(preview.value, maps = maps), navigate = {})
         }
       }
     }
 
     onNodeWithContentDescription("Lotus. Vitality 13. LOUD 8.").assertExists()
-    status.value = MatchStatus.COMPLETED
+    val completed = match.copy(status = MatchStatus.COMPLETED)
+    preview.value = completed
     waitForIdle()
     onNodeWithContentDescription("Lotus. LOUD 8. Vitality 13.").assertExists()
     onNodeWithContentDescription("Haven. LOUD 13. Vitality Not available.").assertExists()
+    for (score in listOf(2, null)) {
+      preview.value = completed.copy(team1 = match.team1.copy(score = score))
+      waitForIdle()
+      onNodeWithContentDescription("Lotus. Vitality 13. LOUD 8.").assertExists()
+    }
     hidden.value = true
     waitForIdle()
     onNodeWithContentDescription("Lotus", substring = true).assertDoesNotExist()

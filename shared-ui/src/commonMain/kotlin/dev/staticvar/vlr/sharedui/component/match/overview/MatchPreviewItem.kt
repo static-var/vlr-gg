@@ -220,8 +220,9 @@ private fun ScoreBox(
   liveMap: CurrentMatchMap?,
 ) {
   val spoilersHidden = LocalSpoilerMode.current.enabled
-  val status = match.status
-  val reversed = match.showSecondTeamFirst(spoilersHidden)
+  val highlightLive = !spoilersHidden && match.status == MatchStatus.LIVE
+  val winner = match.visibleWinner(spoilersHidden)
+  val reversed = winner == match.team2
   val team1 = if (reversed) match.team2 else match.team1
   val team2 = if (reversed) match.team1 else match.team2
   Row(
@@ -229,11 +230,11 @@ private fun ScoreBox(
     horizontalArrangement = Arrangement.spacedBy(Prism.dimens.spacingS),
   ) {
     Column(modifier = Modifier.weight(1f)) {
-      TeamScoreRow(team1, match.id, logoBackground, useAltColor = !spoilersHidden && status != MatchStatus.UPCOMING)
+      TeamScoreRow(team1, match.id, logoBackground, useAltColor = highlightLive || winner != null)
       PrismDivider(
         style = PrismDividerStyle.Hairline,
       )
-      TeamScoreRow(team2, match.id, logoBackground, useAltColor = !spoilersHidden && status == MatchStatus.LIVE)
+      TeamScoreRow(team2, match.id, logoBackground, useAltColor = highlightLive)
     }
     liveMap?.let { map ->
       PrismVerticalDivider(style = LiveMapRule)
@@ -287,11 +288,16 @@ private fun textWidth(sample: String, style: TextStyle): Dp {
   }
 }
 
-public fun MatchPreview.showSecondTeamFirst(spoilersHidden: Boolean): Boolean =
-  !spoilersHidden && status != MatchStatus.UPCOMING && status != MatchStatus.LIVE &&
-    team2.scoreForOrdering() >= team1.scoreForOrdering()
-
-private fun TeamPreview.scoreForOrdering(): Int = score ?: Int.MIN_VALUE
+public fun MatchPreview.visibleWinner(spoilersHidden: Boolean): TeamPreview? {
+  if (spoilersHidden || status != MatchStatus.COMPLETED) return null
+  val first = team1.score ?: return null
+  val second = team2.score ?: return null
+  return when {
+    first > second -> team1
+    second > first -> team2
+    else -> null
+  }
+}
 
 @Composable
 private fun TeamScoreRow(team: TeamPreview, matchId: String, logoBackground: Color?, useAltColor: Boolean) {

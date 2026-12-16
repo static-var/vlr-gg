@@ -33,7 +33,7 @@ import dev.staticvar.vlr.sharedui.component.common.SharedNetworkIcon
 import dev.staticvar.vlr.sharedui.component.event.WithoutEventTransitions
 import dev.staticvar.vlr.sharedui.component.event.overview.EventPreviewItem
 import dev.staticvar.vlr.sharedui.component.match.overview.MatchPreviewSheetItem
-import dev.staticvar.vlr.sharedui.component.match.overview.showSecondTeamFirst
+import dev.staticvar.vlr.sharedui.component.match.overview.visibleWinner
 import dev.staticvar.vlr.sharedui.spoilers.LocalSpoilerMode
 import org.jetbrains.compose.resources.stringResource
 import vlr.feature_home.generated.resources.Res
@@ -53,7 +53,7 @@ internal fun AskMatchCard(card: AskCard.Match, navigate: (AskDestination) -> Uni
   Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Prism.dimens.spacingS)) {
     MatchPreviewSheetItem(match, onClick = { navigate(AskDestination.Match(match.id)) }, date = card.date)
     if (card.maps.isNotEmpty() && !LocalSpoilerMode.current.enabled) {
-      val reversed = match.showSecondTeamFirst(spoilersHidden = false)
+      val reversed = match.visibleWinner(spoilersHidden = false) == match.team2
       val leftTeam = if (reversed) match.team2 else match.team1
       val rightTeam = if (reversed) match.team1 else match.team2
       Row(
