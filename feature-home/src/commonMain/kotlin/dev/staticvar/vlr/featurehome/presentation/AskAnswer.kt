@@ -175,7 +175,7 @@ internal fun answerLines(answer: String): List<Pair<String?, String>> {
   if (lines.size > 64) return listOf(null to answer)
   return lines.map { line ->
     val split = line.indexOf(": ")
-    if (split in 1..40 && line.substring(split + 2).isNotBlank()) {
+    if (split in 1..40 && " · " !in line.take(split) && line.substring(split + 2).isNotBlank()) {
       line.take(split + 1) to line.substring(split + 2)
     } else {
       null to line

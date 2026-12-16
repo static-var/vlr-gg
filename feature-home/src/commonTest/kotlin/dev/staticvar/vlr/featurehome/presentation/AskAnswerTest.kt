@@ -19,6 +19,13 @@ class AskAnswerTest {
   }
 
   @Test
+  fun keepsEventAndStageNamesInResultLines() {
+    val kickoff = "FNATIC 2–0 Team Liquid · VCT 2026: EMEA Kickoff · Jan 30, 2026"
+    val final = "LOUD 2–1 VIT · Champions · Playoffs: Upper Final"
+    assertEquals(listOf(null to kickoff, null to final), answerLines("$kickoff\n$final"))
+  }
+
+  @Test
   fun textOnlySpoilersAreProtectedAndCitationsStayLiteral() {
     val response = AskResponse("Match ID: 123", answerContainsSpoilers = true)
     assertTrue(response.hasResults)
