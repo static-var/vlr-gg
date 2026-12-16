@@ -72,7 +72,7 @@ fun remoteSourceModule(
   }
 
   // DataSources
-  single<AskDataSource> { AskDataSourceImpl(get()) }
+  single<AskDataSource> { AskDataSourceImpl(get(), get()) }
   single<FavoriteLiveUpdateDataSource> { FavoriteLiveUpdateDataSourceImpl(get()) }
   single<LiveActivityStartDataSource> { LiveActivityStartDataSourceImpl(get()) }
   single<MatchDataSource> { MatchDataSourceImpl(get()) }

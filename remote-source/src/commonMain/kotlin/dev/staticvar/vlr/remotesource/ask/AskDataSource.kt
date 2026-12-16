@@ -6,17 +6,21 @@ package dev.staticvar.vlr.remotesource.ask
 
 import dev.staticvar.vlr.remotesource.common.ApiPaths
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
 import io.ktor.client.plugins.expectSuccess
 import io.ktor.client.plugins.timeout
-import io.ktor.client.request.post
+import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import io.ktor.utils.io.readTo
+import kotlinx.io.Buffer
+import kotlinx.io.readString
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 
 fun interface AskDataSource {
@@ -38,10 +42,11 @@ sealed interface AskResult {
 }
 
 private const val AskTimeoutMillis = 90_000L
+private const val MaxAskResponseBytes = 256L * 1024
 
-internal class AskDataSourceImpl(private val client: HttpClient) : AskDataSource {
+internal class AskDataSourceImpl(private val client: HttpClient, private val json: Json) : AskDataSource {
   override suspend fun ask(query: String): AskResult {
-    val response = client.post(ApiPaths.ASK) {
+    return client.preparePost(ApiPaths.ASK) {
       // Validation errors can echo the question. Keep error bodies out of exceptions.
       expectSuccess = false
       timeout {
@@ -50,10 +55,16 @@ internal class AskDataSourceImpl(private val client: HttpClient) : AskDataSource
       }
       contentType(ContentType.Application.Json)
       setBody(AskRequest(query))
+    }.execute { response ->
+      if (response.status == HttpStatusCode.TooManyRequests) return@execute AskResult.RateLimited
+      check(response.status.isSuccess()) { "Ask failed with HTTP ${response.status.value}" }
+
+      // Limit decoded bytes even when Content-Length is absent or describes compressed data.
+      val body = Buffer()
+      response.bodyAsChannel().readTo(body, limit = MaxAskResponseBytes + 1)
+      check(body.size <= MaxAskResponseBytes) { "Ask response exceeds the size limit" }
+      json.decodeFromString<AskResult.Answer>(body.readString())
     }
-    if (response.status == HttpStatusCode.TooManyRequests) return AskResult.RateLimited
-    check(response.status.isSuccess()) { "Ask failed with HTTP ${response.status.value}" }
-    return response.body<AskResult.Answer>()
   }
 }
 
