@@ -4,9 +4,16 @@
  */
 package dev.staticvar.vlr.domain.repository
 
-import dev.staticvar.vlr.domain.model.MatchPreview
+import dev.staticvar.vlr.domain.model.AskCard
 
-data class AskResponse(val text: String, val matches: List<MatchPreview> = emptyList())
+data class AskResponse(
+  val text: String,
+  val kind: String = "text",
+  val answerContainsSpoilers: Boolean = false,
+  val data: Map<String, AskCard> = emptyMap(),
+  val messages: List<String> = emptyList(),
+  val asOf: String? = null,
+)
 
 fun interface AskRepository {
   suspend fun ask(query: String): AskResponse
