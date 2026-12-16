@@ -26,7 +26,8 @@ class AskAnswerTest {
     assertEquals(listOf("match-754739", "match-654321", "line-0"), components.last().properties["children"])
     assertEquals(mapOf("matchId" to "754739"), components.first().properties)
     assertEquals(mapOf("label" to "Match ID:", "text" to "111"), components[2].properties)
-    assertEquals(listOf("match-754739", "match-654321"), answerComponents("", ids).components.last().properties["children"])
+    val hidden = answerComponents("", ids).components
+    assertEquals(listOf("match-754739", "match-654321"), hidden.last().properties["children"])
   }
 
   @Test
