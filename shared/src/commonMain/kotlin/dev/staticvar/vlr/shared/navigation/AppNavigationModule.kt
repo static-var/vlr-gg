@@ -27,6 +27,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import dev.staticvar.designsystem.prism.Prism
 import dev.staticvar.vlr.core.settings.CacheCleanupPreferencesRepository
 import dev.staticvar.vlr.core.settings.ReleaseNotesPreferencesRepository
+import dev.staticvar.vlr.data.mapper.decodeAskResponse
 import dev.staticvar.vlr.domain.model.CacheCleanupStats
 import dev.staticvar.vlr.domain.repository.CacheCleanupRepository
 import dev.staticvar.vlr.featureabout.presentation.AboutRoute
@@ -90,6 +91,8 @@ internal fun appNavigationModule(): Module = module {
           uiState = uiState,
           onRefresh = viewModel::refresh,
           onSettings = appState::showSettings,
+          onAsk = viewModel::ask,
+          decodeAskSample = ::decodeAskResponse,
           announcement = { WhatsNewAnnouncement(onOpen = appState::showWhatsNew) },
           onBrowseMatches = { appState.selectRoot(MATCHES_ID) },
           onBrowseEvents = { appState.selectRoot(EVENTS_ID) },

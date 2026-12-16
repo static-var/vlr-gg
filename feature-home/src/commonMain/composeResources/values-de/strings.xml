@@ -1,4 +1,19 @@
 <resources>
+    <string name="ask_hidden">Ergebnisse ausgeblendet. Tippe zum Anzeigen auf die Spoiler-Schaltfläche.</string>
+    <string name="ask_title">Fragen</string>
+    <string name="ask_demo">A2UI-Demo ausprobieren</string>
+    <string name="ask_demo_title">A2UI-Demo · Beispielspiel</string>
+    <string name="ask_hint">Frag nach einem Team, Spieler, Match oder Event</string>
+    <string name="ask_example">Wer spielt für Paper Rex?</string>
+    <string name="ask_loading">Antwort wird gesucht…</string>
+    <string name="ask_error">Keine Antwort erhalten. Versuche es erneut.</string>
+    <string name="ask_rate_limit">Zu viele Fragen. Warte einen Moment und versuche es erneut.</string>
+    <string name="ask_close">Schließen</string>
+    <string name="ask_retry">Erneut versuchen</string>
+    <string name="ask_new">Neue Frage</string>
+    <string name="ask_send">Senden</string>
+    <string name="ask_limit">Verwende höchstens 2.000 Zeichen.</string>
+    <string name="ask_stat_unavailable">Nicht verfügbar</string>
     <string name="browse_events">Events durchsuchen</string>
     <string name="browse_matches">Matches durchsuchen</string>
     <string name="events">Events</string>

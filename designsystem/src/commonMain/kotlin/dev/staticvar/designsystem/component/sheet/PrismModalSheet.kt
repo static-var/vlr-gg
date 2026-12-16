@@ -25,8 +25,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -145,7 +147,7 @@ private fun AnimatedVisibilityScope.PrismModalSheetContent(
 ) {
   val density = LocalDensity.current
   val sheetMaxHeight = remember { mutableIntStateOf(Constraints.Infinity) }
-  val bottomInset = with(density) { WindowInsets.safeDrawing.getBottom(this).toDp() }
+  val bottomInset = with(density) { WindowInsets.safeDrawing.exclude(WindowInsets.ime).getBottom(this).toDp() }
   Box(Modifier.fillMaxSize()) {
     Box(
       Modifier.fillMaxSize()

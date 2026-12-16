@@ -1,0 +1,27 @@
+<resources>
+    <string name="ask_table_rankings">Sıralama</string>
+    <string name="ask_table_standings">Puan durumu</string>
+    <string name="ask_table_rank">#%1$d</string>
+    <string name="ask_table_wins">%1$d G</string>
+    <string name="ask_table_losses">%1$d M</string>
+    <string name="ask_table_points">%1$s puan</string>
+    <string name="ask_table_rating_value">Puan %1$s</string>
+    <string name="ask_table_map_diff">Harita farkı %1$s</string>
+    <string name="ask_table_h2h">Karşı karşıya</string>
+    <string name="ask_table_played">Oynanan seri · %1$d</string>
+    <string name="ask_table_unscored">Skorsuz · %1$d</string>
+    <string name="ask_table_prediction">%1$s kazanma olasılığı · %2$s%</string>
+    <string name="ask_table_stats">Oyuncu istatistikleri</string>
+    <string name="ask_table_match">Maçı aç</string>
+    <string name="ask_table_player">Oyuncu</string>
+    <string name="ask_table_map">Harita</string>
+    <string name="ask_table_agent">Ajan</string>
+    <string name="ask_table_acs">ACS</string>
+    <string name="ask_table_kills">K</string>
+    <string name="ask_table_deaths">D</string>
+    <string name="ask_table_assists">A</string>
+    <string name="ask_table_fk">İlk öldürmeler</string>
+    <string name="ask_table_adr">ADR</string>
+    <string name="ask_table_kast">KAST</string>
+    <string name="ask_table_rating">Puan</string>
+</resources>

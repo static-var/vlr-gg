@@ -1,0 +1,27 @@
+<resources>
+    <string name="ask_table_rankings">랭킹</string>
+    <string name="ask_table_standings">순위표</string>
+    <string name="ask_table_rank">#%1$d</string>
+    <string name="ask_table_wins">%1$d승</string>
+    <string name="ask_table_losses">%1$d패</string>
+    <string name="ask_table_points">%1$s점</string>
+    <string name="ask_table_rating_value">평점 %1$s</string>
+    <string name="ask_table_map_diff">맵 득실 %1$s</string>
+    <string name="ask_table_h2h">상대 전적</string>
+    <string name="ask_table_played">경기 수 · %1$d</string>
+    <string name="ask_table_unscored">점수 미집계 · %1$d</string>
+    <string name="ask_table_prediction">%1$s 승리 확률 · %2$s%</string>
+    <string name="ask_table_stats">선수 통계</string>
+    <string name="ask_table_match">경기 열기</string>
+    <string name="ask_table_player">선수</string>
+    <string name="ask_table_map">맵</string>
+    <string name="ask_table_agent">요원</string>
+    <string name="ask_table_acs">ACS</string>
+    <string name="ask_table_kills">K</string>
+    <string name="ask_table_deaths">D</string>
+    <string name="ask_table_assists">A</string>
+    <string name="ask_table_fk">선취 킬</string>
+    <string name="ask_table_adr">ADR</string>
+    <string name="ask_table_kast">KAST</string>
+    <string name="ask_table_rating">평점</string>
+</resources>

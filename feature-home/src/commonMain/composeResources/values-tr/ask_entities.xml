@@ -1,0 +1,9 @@
+<resources>
+    <string name="ask_current_roster">Güncel kadro</string>
+    <string name="ask_lineup">Maç kadrosu</string>
+    <string name="ask_world_rank">Dünya sıralaması %1$d</string>
+    <string name="ask_region_rank">Bölge sıralaması %1$d</string>
+    <string name="ask_record">%1$s G · %2$s M</string>
+    <string name="ask_rounds">Raundlar</string>
+    <string name="ask_event">Etkinlik</string>
+</resources>

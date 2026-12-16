@@ -1,0 +1,9 @@
+<resources>
+    <string name="ask_current_roster">Current roster</string>
+    <string name="ask_lineup">Match lineup</string>
+    <string name="ask_world_rank">World #%1$d</string>
+    <string name="ask_region_rank">Region #%1$d</string>
+    <string name="ask_record">%1$s W · %2$s L</string>
+    <string name="ask_rounds">Rounds</string>
+    <string name="ask_event">Event</string>
+</resources>

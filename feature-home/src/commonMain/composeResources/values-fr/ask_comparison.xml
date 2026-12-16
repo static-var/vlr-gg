@@ -1,0 +1,13 @@
+<resources>
+    <string name="ask_compare_description">%1$s. %2$s %3$s. %4$s %5$s.</string>
+    <string name="ask_compare_kills">Éliminations</string>
+    <string name="ask_compare_deaths">Morts</string>
+    <string name="ask_compare_assists">Assistances</string>
+    <string name="ask_compare_acs">Score de combat moyen</string>
+    <string name="ask_compare_adr">Dégâts par manche</string>
+    <string name="ask_compare_wins">Victoires</string>
+    <string name="ask_compare_losses">Défaites</string>
+    <string name="ask_compare_points">Points</string>
+    <string name="ask_compare_win_rate">Taux de victoire</string>
+    <string name="ask_compare_score">Score</string>
+</resources>

@@ -1,0 +1,13 @@
+<resources>
+    <string name="ask_compare_description">%1$s. %2$s %3$s. %4$s %5$s.</string>
+    <string name="ask_compare_kills">킬</string>
+    <string name="ask_compare_deaths">데스</string>
+    <string name="ask_compare_assists">어시스트</string>
+    <string name="ask_compare_acs">평균 전투 점수</string>
+    <string name="ask_compare_adr">라운드당 피해량</string>
+    <string name="ask_compare_wins">승리</string>
+    <string name="ask_compare_losses">패배</string>
+    <string name="ask_compare_points">포인트</string>
+    <string name="ask_compare_win_rate">승률</string>
+    <string name="ask_compare_score">점수</string>
+</resources>

@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -26,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.compose.rememberAsyncImagePainter
+import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.ImageRequest
 import coil3.size.Scale
 import dev.staticvar.designsystem.component.icon.PrismIcon
@@ -35,6 +38,17 @@ import dev.staticvar.designsystem.component.icon.PrismIconTint
 import dev.staticvar.designsystem.component.surface.PrismSurface
 import dev.staticvar.designsystem.prism.Prism
 import dev.staticvar.vlr.sharedui.image.softwareLogo
+import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
+
+/** A restricted image origin must not redirect the device to a different server. */
+public val LocalAllowImageRedirects: ProvidableCompositionLocal<Boolean> = staticCompositionLocalOf { true }
+
+internal val directImageConfig: HttpClientConfig<*>.() -> Unit = { followRedirects = false }
+
+private val directImageFetcher by lazy {
+  KtorNetworkFetcherFactory(httpClient = HttpClient(directImageConfig))
+}
 
 /**
  * Shared app icon that downloads and displays image content from a URL.
@@ -72,8 +86,10 @@ public fun SharedNetworkIcon(
   val context = LocalPlatformContext.current
   // Share one decode size across list and hero icons, independent of animated bounds.
   val decodeSizePx = with(LocalDensity.current) { PrismIconSize.Hero.containerSizeDp.roundToPx() }
-  val request = remember(context, imageUrl, useConditionalOutline, decodeSizePx) {
+  val allowRedirects = LocalAllowImageRedirects.current
+  val request = remember(context, imageUrl, useConditionalOutline, decodeSizePx, allowRedirects) {
     ImageRequest.Builder(context).data(imageUrl).size(decodeSizePx).scale(Scale.FIT).apply {
+      if (!allowRedirects) fetcherFactory(directImageFetcher)
       if (useConditionalOutline) softwareLogo()
     }.build()
   }

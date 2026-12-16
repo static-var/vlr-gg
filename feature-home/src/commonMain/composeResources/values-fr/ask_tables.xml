@@ -1,0 +1,27 @@
+<resources>
+    <string name="ask_table_rankings">Classement</string>
+    <string name="ask_table_standings">Classement des équipes</string>
+    <string name="ask_table_rank">#%1$d</string>
+    <string name="ask_table_wins">%1$d V</string>
+    <string name="ask_table_losses">%1$d D</string>
+    <string name="ask_table_points">%1$s pts</string>
+    <string name="ask_table_rating_value">Évaluation %1$s</string>
+    <string name="ask_table_map_diff">Écart de cartes %1$s</string>
+    <string name="ask_table_h2h">Face-à-face</string>
+    <string name="ask_table_played">Séries jouées · %1$d</string>
+    <string name="ask_table_unscored">Sans résultat · %1$d</string>
+    <string name="ask_table_prediction">Probabilité de victoire de %1$s · %2$s %</string>
+    <string name="ask_table_stats">Statistiques du joueur</string>
+    <string name="ask_table_match">Ouvrir le match</string>
+    <string name="ask_table_player">Joueur</string>
+    <string name="ask_table_map">Carte</string>
+    <string name="ask_table_agent">Agent</string>
+    <string name="ask_table_acs">ACS</string>
+    <string name="ask_table_kills">K</string>
+    <string name="ask_table_deaths">D</string>
+    <string name="ask_table_assists">A</string>
+    <string name="ask_table_fk">Premières éliminations</string>
+    <string name="ask_table_adr">ADR</string>
+    <string name="ask_table_kast">KAST</string>
+    <string name="ask_table_rating">Évaluation</string>
+</resources>

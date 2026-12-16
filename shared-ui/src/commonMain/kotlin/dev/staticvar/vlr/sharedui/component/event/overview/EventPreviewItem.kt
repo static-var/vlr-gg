@@ -58,7 +58,7 @@ public fun EventPreviewItem(modifier: Modifier = Modifier, eventPreview: EventPr
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        PrismHeader(text = eventPreview.region)
+        PrismHeader(modifier = Modifier.weight(1f), text = eventPreview.region)
         PrismTag(
           text = eventPreview.status.label,
           style = eventPreview.status.tagStyle,

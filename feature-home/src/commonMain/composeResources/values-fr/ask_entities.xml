@@ -1,0 +1,9 @@
+<resources>
+    <string name="ask_current_roster">Effectif actuel</string>
+    <string name="ask_lineup">Composition du match</string>
+    <string name="ask_world_rank">Monde nº %1$d</string>
+    <string name="ask_region_rank">Région nº %1$d</string>
+    <string name="ask_record">%1$s V · %2$s D</string>
+    <string name="ask_rounds">Manches</string>
+    <string name="ask_event">Événement</string>
+</resources>
