@@ -68,24 +68,42 @@ private fun JsonElement?.containsSpoilers(): Boolean {
   val records = this as? JsonObject ?: return false
   return records.values.any { value ->
     val card = value as? JsonObject ?: return@any false
-    val matches = card["matches"] as? JsonArray
-    card.isSpoiler() || matches?.any { it is JsonObject && it.isSpoiler(encounter = true) } == true
+    card.isSpoiler() || when (val matches = card["matches"]) {
+      null, JsonNull -> false
+      is JsonArray -> matches.any { it !is JsonObject || it.isMatchSpoiler() }
+      else -> true
+    }
   }
 }
 
-private fun JsonObject.isSpoiler(encounter: Boolean = false): Boolean {
-  if (this["spoiler"] == JsonPrimitive(true)) return true
-  val type = if (encounter) "match" else this["type"].stringOrNull()
+private fun JsonObject.isSpoiler(): Boolean {
+  val type = this["type"].stringOrNull()
+  if ((type == "match" || "team1" in this || "team2" in this) && isMatchSpoiler()) return true
+  if (hasSpoilerFlag()) return true
   return when (type) {
-    "match" -> this["status"].stringOrNull()?.toMatchStatus() != MatchStatus.UPCOMING ||
-      (this["team1"] as? JsonObject)?.hasValue("score") == true ||
-      (this["team2"] as? JsonObject)?.hasValue("score") == true ||
-      hasValue("current_map") || (this["maps"] as? JsonArray)?.isNotEmpty() == true
     "team" -> hasValue("world_rank") || hasValue("region_rank") || hasValue("wins") || hasValue("losses")
     "rankings", "standings", "head_to_head", "player_stats", "comparison" -> true
     else -> false
   }
 }
+
+private fun JsonObject.isMatchSpoiler(): Boolean {
+  if (hasSpoilerFlag() || this["status"].stringOrNull()?.toMatchStatus() != MatchStatus.UPCOMING) return true
+  if (hasValue("current_map") || this["team1"].hasScore() || this["team2"].hasScore()) return true
+  return when (val maps = this["maps"]) {
+    null, JsonNull -> false
+    is JsonArray -> maps.isNotEmpty()
+    else -> true
+  }
+}
+
+private fun JsonElement?.hasScore(): Boolean = when (this) {
+  null, JsonNull -> false
+  is JsonObject -> hasValue("score")
+  else -> true
+}
+
+private fun JsonObject.hasSpoilerFlag(): Boolean = hasValue("spoiler") && this["spoiler"] != JsonPrimitive(false)
 
 private fun JsonObject.hasValue(key: String): Boolean = key in this && this[key] != JsonNull
 

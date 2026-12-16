@@ -56,6 +56,8 @@ class AskWireTest {
       """{"type":"match","status":"upcoming","team2":{"score":0}}""",
       """{"type":"match","status":"upcoming","current_map":{"name":"Lotus"}}""",
       """{"type":"match","status":"upcoming","maps":[{"name":"Bind","left":13}]}""",
+      """{"type":"match","status":"upcoming","maps":{"name":"Bind","left":13,"right":7}}""",
+      """{"type":"unknown","matches":[{"status":"upcoming","team1":{"score":2}}]}""",
       """{"type":"team","team":{"name":"Red"},"wins":2}""",
       """{"type":"rankings","rows":[]}""",
       """{"type":"head_to_head","matches":[{"status":"completed","team1":{"score":2}}]}""",
