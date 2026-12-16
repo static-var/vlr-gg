@@ -29,6 +29,7 @@ import dev.staticvar.designsystem.component.sheet.PrismModalSheet
 import dev.staticvar.designsystem.prism.Prism
 import dev.staticvar.vlr.domain.repository.AskRateLimitException
 import dev.staticvar.vlr.domain.repository.AskRepository
+import dev.staticvar.vlr.domain.repository.AskResponse
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.jetbrains.compose.resources.stringResource
@@ -49,10 +50,10 @@ internal sealed interface AskReply {
   data object Loading : AskReply
   data object Failed : AskReply
   data object RateLimited : AskReply
-  data class Answer(val text: String) : AskReply
+  data class Answer(val response: AskResponse) : AskReply
 }
 
-internal suspend fun fetchAnswer(question: String, onAsk: suspend (String) -> String): AskReply {
+internal suspend fun fetchAnswer(question: String, onAsk: suspend (String) -> AskResponse): AskReply {
   val result = try {
     AskReply.Answer(onAsk(question.trim()))
   } catch (_: AskRateLimitException) {
@@ -65,7 +66,7 @@ internal suspend fun fetchAnswer(question: String, onAsk: suspend (String) -> St
 }
 
 @Composable
-internal fun AskButton(onAsk: suspend (String) -> String) {
+internal fun AskButton(onAsk: suspend (String) -> AskResponse) {
   var visible by remember { mutableStateOf(false) }
   val title = stringResource(Res.string.ask_title)
   PrismButton(onClick = { visible = true }, style = PrismButtonStyle.Alternate) {
@@ -177,7 +178,7 @@ private fun AskField(
 private fun AskStatus(reply: AskReply?, tooLong: Boolean) {
   val status = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
   when (reply) {
-    is AskReply.Answer -> AskAnswer(reply.text, status)
+    is AskReply.Answer -> AskAnswer(reply.response.text, status)
     AskReply.Loading -> Text(stringResource(Res.string.ask_loading), status, style = Prism.typography.bodySmall)
     AskReply.Failed -> AskError(stringResource(Res.string.ask_error), status)
     AskReply.RateLimited -> AskError(stringResource(Res.string.ask_rate_limit), status)

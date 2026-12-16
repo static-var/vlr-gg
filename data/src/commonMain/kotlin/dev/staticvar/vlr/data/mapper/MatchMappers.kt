@@ -110,7 +110,7 @@ internal fun MatchDetailsDto.toMatchEntity(cachedStatus: String? = null): Matche
   )
 }
 
-private fun parseMatchScore(score: String): Pair<Long, Long>? {
+internal fun parseMatchScore(score: String): Pair<Long, Long>? {
   val parts = score.split(":", "-").map(String::trim).filter(String::isNotEmpty)
   if (parts.size != 2) return null
   val firstScore = parts[0].toLongOrNull() ?: return null

@@ -4,6 +4,7 @@
  */
 package dev.staticvar.vlr.featurehome.presentation
 
+import dev.staticvar.vlr.domain.repository.AskResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -21,7 +22,7 @@ class AskSheetTest {
     launch {
       result = fetchAnswer("Next match?") {
         cancel()
-        "Late reply"
+        AskResponse("Late reply")
       }
     }.join()
     assertNull(result)

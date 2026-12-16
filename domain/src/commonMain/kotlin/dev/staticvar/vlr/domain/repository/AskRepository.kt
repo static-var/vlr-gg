@@ -4,8 +4,12 @@
  */
 package dev.staticvar.vlr.domain.repository
 
+import dev.staticvar.vlr.domain.model.MatchPreview
+
+data class AskResponse(val text: String, val matches: List<MatchPreview> = emptyList())
+
 fun interface AskRepository {
-  suspend fun ask(query: String): String
+  suspend fun ask(query: String): AskResponse
 
   companion object {
     const val MaxQueryLength = 2000

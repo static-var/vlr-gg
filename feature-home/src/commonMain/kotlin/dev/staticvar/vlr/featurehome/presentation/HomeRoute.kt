@@ -42,6 +42,7 @@ import dev.staticvar.vlr.domain.model.DirectFavorite
 import dev.staticvar.vlr.domain.model.EventPreview
 import dev.staticvar.vlr.domain.model.MatchPreview
 import dev.staticvar.vlr.domain.model.MatchStatus
+import dev.staticvar.vlr.domain.repository.AskResponse
 import dev.staticvar.vlr.sharedui.component.common.SharedNetworkIcon
 import dev.staticvar.vlr.sharedui.component.common.SharedRefreshButton
 import dev.staticvar.vlr.sharedui.component.common.SharedRefreshStatus
@@ -71,7 +72,7 @@ public fun HomeRoute(
   uiState: HomeUiState,
   onRefresh: () -> Unit,
   onSettings: () -> Unit,
-  onAsk: suspend (String) -> String,
+  onAsk: suspend (String) -> AskResponse,
   onBrowseMatches: () -> Unit,
   onBrowseEvents: () -> Unit,
   onMatchSelected: (String) -> Unit,

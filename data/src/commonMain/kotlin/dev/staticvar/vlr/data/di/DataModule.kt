@@ -36,6 +36,7 @@ import dev.staticvar.vlr.domain.repository.RankingsRepository
 import dev.staticvar.vlr.domain.repository.TeamRankingProfileRepository
 import dev.staticvar.vlr.domain.repository.TeamRepository
 import dev.staticvar.vlr.domain.usecase.RefreshFavoriteMatches
+import dev.staticvar.vlr.remotesource.match.MatchDataSource
 import dev.staticvar.vlr.remotesource.network.AcceptLanguageProvider
 import kotlinx.serialization.json.Json
 import org.koin.core.module.Module
@@ -58,7 +59,7 @@ fun dataModule(): Module = module {
       currentLanguageTag = languageProvider::currentLanguageTag,
     )
   }
-  single<AskRepository> { AskRepositoryImpl(source = get()) }
+  single<AskRepository> { AskRepositoryImpl(source = get(), matchDetails = get<MatchDataSource>()::details) }
   single<CacheCleanupRepository> { CacheCleanupRepositoryImpl(database = get(), dispatchers = get()) }
   single<FavoriteScheduleRepository> { FavoriteScheduleRepositoryImpl(database = get(), dispatchers = get()) }
   single<FavoriteSyncStateRepository> { FavoriteSyncStateRepositoryImpl(database = get(), dispatchers = get()) }
