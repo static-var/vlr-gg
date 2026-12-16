@@ -4,6 +4,7 @@
  */
 package dev.staticvar.vlr.featurehome.presentation
 
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -16,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -30,6 +32,7 @@ import dev.staticvar.designsystem.prism.Prism
 import dev.staticvar.vlr.domain.repository.AskRateLimitException
 import dev.staticvar.vlr.domain.repository.AskRepository
 import dev.staticvar.vlr.domain.repository.AskResponse
+import dev.staticvar.vlr.sharedui.spoilers.SpoilerModeButton
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.jetbrains.compose.resources.stringResource
@@ -66,7 +69,8 @@ internal suspend fun fetchAnswer(question: String, onAsk: suspend (String) -> As
 }
 
 @Composable
-internal fun AskButton(onAsk: suspend (String) -> AskResponse) {
+internal fun AskButton(onAsk: suspend (String) -> AskResponse, onMatchSelected: (String) -> Unit) {
+  var pendingMatch by remember { mutableStateOf<String?>(null) }
   var visible by remember { mutableStateOf(false) }
   val title = stringResource(Res.string.ask_title)
   PrismButton(onClick = { visible = true }, style = PrismButtonStyle.Alternate) {
@@ -91,15 +95,24 @@ internal fun AskButton(onAsk: suspend (String) -> AskResponse) {
   PrismModalSheet(
     visible = visible,
     onDismissRequest = dismiss,
-    onCollapsed = { edit("") },
+    onCollapsed = {
+      edit("")
+      pendingMatch?.let { id ->
+        pendingMatch = null
+        onMatchSelected(id)
+      }
+    },
     paneTitle = title,
     header = {
-      Text(
-        text = title,
-        modifier = Modifier.semantics { heading() },
-        color = Prism.color.titleColor,
-        style = Prism.typography.sectionTitle,
-      )
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+          text = title,
+          modifier = Modifier.weight(1f).semantics { heading() },
+          color = Prism.color.titleColor,
+          style = Prism.typography.sectionTitle,
+        )
+        if ((reply as? AskReply.Answer)?.response?.hasResults == true) SpoilerModeButton()
+      }
     },
     footer = {
       val focus = LocalFocusManager.current
@@ -124,7 +137,12 @@ internal fun AskButton(onAsk: suspend (String) -> AskResponse) {
     },
   ) {
     AskField(question, loading, tooLong, onSend = submit, onEdit = edit)
-    AskStatus(reply, tooLong)
+    AskStatus(reply, tooLong) { id ->
+      if (visible) {
+        pendingMatch = id
+        dismiss()
+      }
+    }
   }
 }
 
@@ -175,10 +193,10 @@ private fun AskField(
 }
 
 @Composable
-private fun AskStatus(reply: AskReply?, tooLong: Boolean) {
+private fun AskStatus(reply: AskReply?, tooLong: Boolean, onMatchSelected: (String) -> Unit) {
   val status = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
   when (reply) {
-    is AskReply.Answer -> AskAnswer(reply.response.text, status)
+    is AskReply.Answer -> AskAnswer(reply.response, onMatchSelected, status)
     AskReply.Loading -> Text(stringResource(Res.string.ask_loading), status, style = Prism.typography.bodySmall)
     AskReply.Failed -> AskError(stringResource(Res.string.ask_error), status)
     AskReply.RateLimited -> AskError(stringResource(Res.string.ask_rate_limit), status)

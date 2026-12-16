@@ -95,7 +95,7 @@ public fun HomeRoute(
       subtitle = stringResource(Res.string.your_favorites),
       modifier = Modifier.padding(horizontal = Prism.dimens.spacingM),
       actions = {
-        AskButton(onAsk)
+        AskButton(onAsk, onMatchSelected)
         PrismIconButton(
           icon = Prism.icons.settings.unselected,
           contentDescription = stringResource(Res.string.settings),

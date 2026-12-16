@@ -20,6 +20,16 @@ class AskAnswerTest {
   }
 
   @Test
+  fun cardsUseOnlyResolvedIdsAndStayVisibleWhenResultTextIsHidden() {
+    val ids = setOf("754739", "654321")
+    val components = answerComponents("Match ID: 111", ids).components
+    assertEquals(listOf("match-754739", "match-654321", "line-0"), components.last().properties["children"])
+    assertEquals(mapOf("matchId" to "754739"), components.first().properties)
+    assertEquals(mapOf("label" to "Match ID:", "text" to "111"), components[2].properties)
+    assertEquals(listOf("match-754739", "match-654321"), answerComponents("", ids).components.last().properties["children"])
+  }
+
+  @Test
   fun longAnswersStayCompleteWithoutOneComponentPerLine() {
     val text = (1..500).joinToString("\n") { "Team: $it" }
     val components = answerComponents(text).components
