@@ -64,6 +64,13 @@ kotlin {
       }
     }
 
+    val iosTest by getting {
+      dependencies {
+        implementation(projects.data)
+        implementation("org.jetbrains.compose.ui:ui-test:${libs.versions.compose.multiplatform.get()}")
+      }
+    }
+
     val androidMain by getting {
       dependencies {
         implementation(libs.activity.compose)
