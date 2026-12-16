@@ -30,6 +30,11 @@ private data class MatchTransitionScope(
 @OptIn(ExperimentalSharedTransitionApi::class)
 private val LocalMatchTransitionScope = compositionLocalOf<MatchTransitionScope?> { null }
 
+@Composable
+internal fun WithoutMatchTransitions(content: @Composable () -> Unit) {
+  CompositionLocalProvider(LocalMatchTransitionScope provides null, content = content)
+}
+
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 public fun ProvideMatchTransitionScope(

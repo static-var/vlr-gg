@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -35,6 +37,8 @@ import dev.staticvar.designsystem.component.card.PrismCardStyle
 import dev.staticvar.designsystem.component.divider.PrismDivider
 import dev.staticvar.designsystem.component.divider.PrismDividerStyle
 import dev.staticvar.designsystem.component.divider.PrismVerticalDivider
+import dev.staticvar.designsystem.component.icon.PrismIconSize
+import dev.staticvar.designsystem.component.icon.PrismIconStyle
 import dev.staticvar.designsystem.component.tag.PrismTag
 import dev.staticvar.designsystem.component.tag.PrismTagStyle
 import dev.staticvar.designsystem.prism.Prism
@@ -43,9 +47,11 @@ import dev.staticvar.vlr.domain.model.MatchPreview
 import dev.staticvar.vlr.domain.model.MatchStatus
 import dev.staticvar.vlr.domain.model.TeamPreview
 import dev.staticvar.vlr.sharedui.component.common.FavoriteTicketCardBox
+import dev.staticvar.vlr.sharedui.component.common.SharedNetworkIcon
 import dev.staticvar.vlr.sharedui.component.common.formatMatchPreviewTime
 import dev.staticvar.vlr.sharedui.component.match.MatchFavoriteReasons
 import dev.staticvar.vlr.sharedui.component.match.MatchSharedContent
+import dev.staticvar.vlr.sharedui.component.match.WithoutMatchTransitions
 import dev.staticvar.vlr.sharedui.component.match.matchSharedBounds
 import dev.staticvar.vlr.sharedui.component.match.rememberMatchSharedText
 import dev.staticvar.vlr.sharedui.spoilers.LocalSpoilerMode
@@ -64,15 +70,49 @@ public fun MatchPreviewItem(
   onLongClick: (() -> Unit)? = null,
   onClick: (() -> Unit)? = null,
 ) {
+  MatchPreviewCard(
+    matchPreview = matchPreview,
+    modifier = modifier,
+    onClick = onClick,
+    showTeamLogos = false,
+    onLongClick = onLongClick,
+    isSharing = isSharing,
+    footerAction = footerAction,
+  )
+}
+
+/** Match card with team logos for a modal sheet that closes before navigation. */
+@Composable
+public fun MatchPreviewSheetItem(
+  matchPreview: MatchPreview,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  WithoutMatchTransitions {
+    MatchPreviewCard(matchPreview, modifier, onClick, showTeamLogos = true)
+  }
+}
+
+@Composable
+private fun MatchPreviewCard(
+  matchPreview: MatchPreview,
+  modifier: Modifier,
+  onClick: (() -> Unit)?,
+  showTeamLogos: Boolean,
+  onLongClick: (() -> Unit)? = null,
+  isSharing: Boolean = false,
+  footerAction: (@Composable () -> Unit)? = null,
+) {
   val selectionAnimation = Prism.anim.selection
   val liveMap = matchPreview.currentMap.takeUnless { LocalSpoilerMode.current.enabled }
+  val style = if (matchPreview.isFavorite) PrismCardStyle.Outlined else PrismCardStyle.Filled
   FavoriteTicketCardBox(
     selected = matchPreview.isFavorite,
     modifier = modifier,
   ) {
     PrismCard(
       modifier = Modifier.fillMaxWidth().matchSharedBounds(matchPreview.id, MatchSharedContent.Card),
-      style = if (matchPreview.isFavorite) PrismCardStyle.Outlined else PrismCardStyle.Filled,
+      style = style,
       onClick = onClick,
       onLongClick = onLongClick,
     ) {
@@ -131,10 +171,8 @@ public fun MatchPreviewItem(
         }
       }
       ScoreBox(
-        matchId = matchPreview.id,
-        team1 = matchPreview.team1,
-        team2 = matchPreview.team2,
-        state = matchPreview.status,
+        match = matchPreview,
+        logoBackground = if (showTeamLogos) style.containerColor else null,
         liveMap = liveMap,
       )
       Row(
@@ -174,33 +212,31 @@ public fun MatchPreviewItem(
 
 @Composable
 private fun ScoreBox(
-  matchId: String,
-  modifier: Modifier = Modifier,
-  team1: TeamPreview,
-  team2: TeamPreview,
-  state: MatchStatus,
+  match: MatchPreview,
+  logoBackground: Color?,
   liveMap: CurrentMatchMap?,
 ) {
   val spoilersHidden = LocalSpoilerMode.current.enabled
-  val (actualTeam1, actualTeam2) = rememberTeamPreview(team1, team2, state, spoilersHidden)
-  fun mapScore(team: TeamPreview, map: CurrentMatchMap) = if (team == team1) map.team1Score else map.team2Score
+  val status = match.status
+  val (team1, team2) = rememberTeamPreview(match.team1, match.team2, status, spoilersHidden)
+  fun mapScore(team: TeamPreview, map: CurrentMatchMap) = if (team == match.team1) map.team1Score else map.team2Score
   Row(
-    modifier = modifier.fillMaxWidth().height(IntrinsicSize.Min),
+    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
     horizontalArrangement = Arrangement.spacedBy(Prism.dimens.spacingS),
   ) {
     Column(modifier = Modifier.weight(1f)) {
-      TeamScoreRow(actualTeam1, matchId = matchId, useAltColor = !spoilersHidden && state != MatchStatus.UPCOMING)
+      TeamScoreRow(team1, match.id, logoBackground, useAltColor = !spoilersHidden && status != MatchStatus.UPCOMING)
       PrismDivider(
         style = PrismDividerStyle.Hairline,
       )
-      TeamScoreRow(actualTeam2, matchId = matchId, useAltColor = !spoilersHidden && state == MatchStatus.LIVE)
+      TeamScoreRow(team2, match.id, logoBackground, useAltColor = !spoilersHidden && status == MatchStatus.LIVE)
     }
     liveMap?.let { map ->
       PrismVerticalDivider(style = LiveMapRule)
       Column(modifier = Modifier.width(liveMapColumnWidth())) {
-        LiveMapScore(mapName = map.name, score = mapScore(actualTeam1, map))
+        LiveMapScore(mapName = map.name, score = mapScore(team1, map))
         PrismDivider(style = PrismDividerStyle.Hairline)
-        LiveMapScore(mapName = map.name, score = mapScore(actualTeam2, map))
+        LiveMapScore(mapName = map.name, score = mapScore(team2, map))
       }
     }
   }
@@ -217,15 +253,17 @@ private val LiveMapRule = PrismDividerStyle.Hairline
 private fun liveMapColumnWidth(): Dp =
   maxOf(textWidth("Fracture", Prism.typography.labelAlt), textWidth("00", Prism.typography.headline))
 
-/** One team's round score on the current map, padded like [TeamScoreRow] so the two columns line up. */
+/** Each round score fills half the column so it stays centered beside its team. */
 @Composable
-private fun LiveMapScore(mapName: String, score: Int?) {
+private fun ColumnScope.LiveMapScore(mapName: String, score: Int?) {
   val description = score?.let {
     stringResource(Res.string.match_live_map_score_description, mapName, it.toString())
   }
   Text(
     text = score?.toString() ?: "–",
     modifier = Modifier
+      .weight(1f)
+      .wrapContentSize()
       .fillMaxWidth()
       .padding(vertical = Prism.dimens.spacingXs)
       .then(description?.let { Modifier.semantics { contentDescription = it } } ?: Modifier),
@@ -269,11 +307,21 @@ private fun teamsByScore(team1: TeamPreview, team2: TeamPreview): Pair<TeamPrevi
 private fun TeamPreview.scoreForOrdering(): Int = score ?: Int.MIN_VALUE
 
 @Composable
-private fun TeamScoreRow(team: TeamPreview, matchId: String, useAltColor: Boolean, modifier: Modifier = Modifier) {
+private fun TeamScoreRow(team: TeamPreview, matchId: String, logoBackground: Color?, useAltColor: Boolean) {
   Row(
-    modifier = modifier.fillMaxWidth().padding(vertical = Prism.dimens.spacingXs),
+    modifier = Modifier.fillMaxWidth().padding(vertical = Prism.dimens.spacingXs),
     verticalAlignment = Alignment.CenterVertically,
   ) {
+    if (logoBackground != null) {
+      SharedNetworkIcon(
+        imageUrl = team.img,
+        contentDescription = team.name,
+        modifier = Modifier.padding(end = Prism.dimens.spacingXs).clearAndSetSemantics {},
+        size = PrismIconSize.Size32,
+        style = PrismIconStyle.Plain,
+        parentBackground = logoBackground,
+      )
+    }
     val color = if (useAltColor) Prism.color.accent else Prism.color.labelColor
     val nameTransition = rememberMatchSharedText(matchId, MatchSharedContent.TeamName, team.id, color)
     Text(
