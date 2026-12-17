@@ -238,20 +238,31 @@ class AskWireTest {
 
   @Test
   fun capsValidRowsInOrderAndTreatsBlankEventFieldsAsAbsent() {
-    val rows = (1..11).joinToString(",") { """{"team":{"name":"Team $it"},"rank":$it}""" }
+    val teams = listOf(
+      "G2 Esports", "NRG", "LEVIATÁN", "100 Thieves", "LOUD", "FURIA", "MIBR", "KRÜ Esports",
+      "Sentinels", "ENVY", "Cloud9", "Evil Geniuses",
+    )
+    val circuit = teams.mapIndexed { index, team ->
+      """{"team":{"name":"$team"},"rank":${index + 1}}"""
+    }.joinToString(",")
+    val rows = (1..51).joinToString(",") { """{"team":{"name":"Team $it"},"rank":$it}""" }
     val result = decodeAskResponse(
       """
         {"answer":"League standings.","kind":"structured","data":{
-          "r1":{"type":"standings","scope":"League","event":42,"rows":[{},{"team":{"name":"A"},"rank":0},$rows]},
+          "r1":{"type":"standings","scope":"2026 · Americas Points","event":42,"rows":[$circuit]},
           "r2":{"type":"event","event":{"id":"12","name":"League","tag":" "},"subtitle":"","location":"  "},
           "r3":{"type":"roster","team":{"name":"A"},"players":[null,{"name":" "}]},
-          "r4":{"type":"player_stats","scope":"Lotus","rows":[{},{"player":{"name":"B"},"kills":0}]}
+          "r4":{"type":"player_stats","scope":"Lotus","rows":[{},{"player":{"name":"B"},"kills":0}]},
+          "r5":{"type":"rankings","scope":"World","rows":[{},{"team":{"name":"A"},"rank":0},$rows]},
+          "r6":{"type":"standings","scope":"League","rows":[{},{"team":{"name":"A"},"rank":0},$rows]}
         }}
       """.trimIndent(),
     )
     val standings = assertIs<AskCard.Standings>(result.data["r1"])
     assertNull(standings.event)
-    assertEquals((1..10).toList(), standings.rows.map { it.rank })
+    assertEquals(teams, standings.rows.map { it.team.name })
+    assertEquals((1..50).toList(), assertIs<AskCard.Rankings>(result.data["r5"]).rows.map { it.rank })
+    assertEquals((1..50).toList(), assertIs<AskCard.Standings>(result.data["r6"]).rows.map { it.rank })
     val event = assertIs<AskCard.Event>(result.data["r2"])
     assertNull(event.event.tag)
     assertNull(event.subtitle)

@@ -36,6 +36,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlin.time.Instant
 
+private const val MaxStandingRows = 50
 private val askJson = Json { ignoreUnknownKeys = true }
 private val handle = Regex("r[1-9][0-9]*")
 private val entityId = Regex("[A-Za-z0-9_-]{1,64}")
@@ -215,10 +216,13 @@ private fun AskCardDto.toDomain(): AskCard = when (this) {
     spoiler = spoiler,
   )
   is AskCardDto.Roster -> AskCard.Roster(team.ref(), players.decodeRows(AskRefDto::ref), matchId.safeId(), spoiler)
-  is AskCardDto.Rankings -> AskCard.Rankings(scope.nonBlank(), rows.decodeRows(AskStandingRowDto::row))
+  is AskCardDto.Rankings -> AskCard.Rankings(
+    scope.nonBlank(),
+    rows.decodeRows(AskStandingRowDto::row, limit = MaxStandingRows),
+  )
   is AskCardDto.Standings -> AskCard.Standings(
     scope.nonBlank(),
-    rows.decodeRows(AskStandingRowDto::row),
+    rows.decodeRows(AskStandingRowDto::row, limit = MaxStandingRows),
     event.optionalRef(),
   )
   is AskCardDto.HeadToHead -> headToHead()
