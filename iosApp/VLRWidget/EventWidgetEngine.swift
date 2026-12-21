@@ -131,7 +131,9 @@ enum EventWidgetEngine {
         }
         let completed = data.matches.filter { if case .completed = $0.phase { return true }; return false }.sorted(by: chronological)
         if phase == .finished {
-            let last = completed.last.flatMap(EventWidgetVictory.init)
+            let last = completed.last { match in
+                match.fixture.day != nil || match.fixture.start != nil || EventWidgetVictory(match: match) != nil
+            }.flatMap(EventWidgetVictory.init)
             let champion = data.prizes.first { $0.position.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "1st" }?.team ?? last?.winner
             if let champion {
                 let sameWinner = last.map { sameTeam($0.winner, champion) } ?? false

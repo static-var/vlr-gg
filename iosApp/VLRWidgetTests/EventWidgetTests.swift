@@ -76,6 +76,30 @@ final class EventWidgetTests: XCTestCase {
         guard case .visible(.finished(_, .prizes)) = try content(plan(americas)).body else { return XCTFail() }
     }
 
+    func testFinishedEventSkipsOnlyUndatedIncompleteResults() throws {
+        let event = try data("2766")
+        func finished(day: WidgetDay? = nil, score: WidgetScore? = nil, placements: Bool = false) throws -> EventWidgetBody {
+            let fixture = EventWidgetFixture(id: "999999", participants: .init(left: .team(.init(id: "1", name: "A")),
+                right: .team(.init(id: "2", name: "B"))), start: nil, day: day, round: "", stage: "", format: nil)
+            let matches = event.matches + [EventWidgetMatch(fixture: fixture, phase: .completed(score))]
+            let value = EventWidgetData(event: event.event, matches: matches, groups: [],
+                                        prizes: placements ? event.prizes : [], detail: nil)
+            return try content(plan(value)).body
+        }
+        for placements in [true, false] {
+            guard case .visible(.finished(.champion(let team, let final), let list)) = try finished(placements: placements)
+            else { return XCTFail("Expected the known final") }
+            XCTAssertEqual(team.name, "LOUD")
+            XCTAssertEqual(final?.matchID, "754737")
+            if case .matches(let rows) = list { XCTAssertEqual(rows.rows.first?.fixture.id, "999999") }
+        }
+        guard case .visible(.finished(.unconfirmed, _)) = try finished(day: WidgetDay("2026-10-19"))
+        else { return XCTFail("A later dated result blocks an inferred champion") }
+        guard case .visible(.finished(.champion(let winner, _), _)) = try finished(score: .init(team: 2, opponent: 0))
+        else { return XCTFail("Expected an undated victory to count") }
+        XCTAssertEqual(winner.name, "A")
+    }
+
     func testUpcomingIgnoresReportedStatusAndFavoritesChooseTheGroup() throws {
         let event = try data("3122")
         XCTAssertEqual(event.matches.filter { if case .completed = $0.phase { return true }; return false }.count, 63)
