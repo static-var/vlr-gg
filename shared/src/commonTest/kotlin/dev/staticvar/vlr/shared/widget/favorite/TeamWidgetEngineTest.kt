@@ -113,6 +113,25 @@ class TeamWidgetEngineTest {
   }
 
   @Test
+  fun localFixturesStayVisibleAndUseTheTeamAction() = runTest {
+    for (ids in listOf("", """ "id":"123","vlr_match_id":"00",""")) {
+      val client = widgetTestClient { _, _, _ ->
+        WidgetTestResponse(widget("live").replace(""""id":null,"vlr_match_id":"100",""", ids))
+      }
+      try {
+        val engine = engine(client)
+        val stored = assertIs<WidgetRefreshResult.Store>(engine.refresh(request(), null))
+        val frame = assertIs<FavoriteWidgetFrame.Team>(engine.project(request(), stored.record, locale).frame)
+        assertIs<TeamHeroText.Live>(assertIs<TeamDisplayBody.Visible>(frame.medium.body).hero)
+        assertNull(frame.heroTap())
+        assertEquals(WidgetTap.Team("2"), frame.tap)
+      } finally {
+        client.close()
+      }
+    }
+  }
+
+  @Test
   fun baseFailureKeepsTheOriginalValueAndFetchTimeAndIncrementsRevision() = runTest {
     val original = record(content(TeamState.Upcoming(fixture())), revision = 7)
     val completion = now + 60.seconds
@@ -215,7 +234,7 @@ class TeamWidgetEngineTest {
   }
 
   @Test
-  fun refreshEncodesOnlyTheTeamIdInTheWidgetPath() = runTest {
+  fun invalidTeamIdDoesNotReachTheNetwork() = runTest {
     val encodedKey = assertNotNull(WidgetKey.parse(WidgetKind.Team, "2/part?#", "saved/client?#"))
     val paths = mutableListOf<String>()
     val client = widgetTestClient { path, _, _ ->
@@ -233,7 +252,7 @@ class TeamWidgetEngineTest {
       val engine = engine(client)
       val result = assertIs<WidgetRefreshResult.Store>(engine.refresh(request, null))
       assertEquals(encodedKey, result.key)
-      assertEquals(listOf("/api/v1/widgets/teams/2%2Fpart%3F%23"), paths)
+      assertTrue(paths.isEmpty())
     } finally {
       client.close()
     }
@@ -731,7 +750,7 @@ class TeamWidgetEngineTest {
     return """
       {"team_id":"2","name":"Sentinels","code":"SEN","rank":4,"region":"Americas","region_rank":1,
        "live":$live,
-       "next":{"id":"${if (phase == "live") "101" else "100"}","tournament":"Masters","stage":"Upper final",
+       "next":{"id":"777","vlr_match_id":"${if (phase == "live") "101" else "100"}","tournament":"Masters","stage":"Upper final",
                "best_of":3,"status":"upcoming","side":0,"start_time":"2026-10-17T13:00:00Z",
                "teams":[{"vlr_team_id":"2","name":"Sentinels"},
                         {"vlr_team_id":"1","name":"FNATIC","code":"FNC","img":"https://example.test/fnatic.png"}]}}

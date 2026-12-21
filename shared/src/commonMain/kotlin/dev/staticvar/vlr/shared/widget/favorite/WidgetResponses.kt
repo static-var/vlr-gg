@@ -53,7 +53,10 @@ internal data class WidgetMatchResponse(
   val side: Int? = null,
   val won: Boolean? = null,
 ) {
-  val matchId get() = meaningfulText(id) ?: meaningfulText(vlrMatchId)
+  fun fixtureId(index: Int): String = vlrMatchId?.takeIf(widgetId::matches)
+    ?: meaningfulText(id)?.let { "bracket:$it" }
+    ?: "slot:$index"
+
   val start get() = startTime?.let { WidgetTemporalRules.parseInstant(it) }
   val date get() = day?.let { WidgetDay.parse(it) } ?: startTime?.let { WidgetDay.parse(it.take(10)) }
   val format get() = WidgetSeriesFormat.entries.firstOrNull { it.mapCount == bestOf }
@@ -103,13 +106,13 @@ internal data class TeamWidgetResponse(
     require(teamId == expected)
     val team = WidgetTeam(teamId, requireNotNull(meaningfulText(name)), meaningfulText(code), meaningfulText(logo))
     val header = TeamHeader(team, rank, region, regionRank)
-    val history = recent.mapNotNull { match ->
-      val index = match.validSide() ?: return@mapNotNull null
-      val won = match.won ?: match.teams[index].winner ?: return@mapNotNull null
+    val history = recent.mapIndexedNotNull { position, match ->
+      val index = match.validSide() ?: return@mapIndexedNotNull null
+      val won = match.won ?: match.teams[index].winner ?: return@mapIndexedNotNull null
       TeamResult(
-        match.matchId ?: return@mapNotNull null,
+        match.fixtureId(position),
         match.date?.date,
-        match.teams[1 - index].team() ?: return@mapNotNull null,
+        match.teams[1 - index].team() ?: return@mapIndexedNotNull null,
         if (won) ResultKind.Win else ResultKind.Loss,
         match.scoreFor(index),
       )
@@ -127,7 +130,7 @@ internal data class TeamWidgetResponse(
   private fun WidgetMatchResponse.state(): TeamState? {
     val index = validSide() ?: return null
     val fixture = TeamFixture(
-      matchId ?: return null,
+      fixtureId(recent.size),
       teams[1 - index].team(),
       start,
       tournament.orEmpty(),
@@ -207,10 +210,13 @@ internal data class EventWidgetResponse(
         else -> ReportedEventStatus.Unknown
       },
     )
-    val series = (live + upcoming + recent).filter { it.teams.size == 2 }.distinctBy { it.matchId }
+    val series = linkedMapOf<String, WidgetMatchResponse>()
+    (live + upcoming + recent).forEachIndexed { index, match ->
+      if (match.teams.size == 2) series.getOrPut(match.fixtureId(index)) { match }
+    }
     val data = EventData(
       metadata,
-      series.mapNotNull { it.eventMatch() },
+      series.map { (id, match) -> match.eventMatch(id) },
       groups.mapNotNull { group ->
         val rows = group.rows.sortedBy { it.rank }.mapNotNull { row ->
           row.team.team()?.let { EventStanding(it, row.wins, row.losses, row.ties, row.maps) }
@@ -223,13 +229,13 @@ internal data class EventWidgetResponse(
       null,
     )
     val selected = EventWidgetRules.detailMatchId(data, favorites, now, zone) ?: return data
-    val maps = series.first { it.matchId == selected }.mapsFor(0)
+    val maps = series.getValue(selected).mapsFor(0)
     return if (maps.isEmpty()) data else data.copy(detail = EventDetail(selected, maps))
   }
 
-  private fun WidgetMatchResponse.eventMatch(): EventMatch? {
+  private fun WidgetMatchResponse.eventMatch(fixtureId: String): EventMatch {
     val fixture = EventFixture(
-      matchId ?: return null,
+      fixtureId,
       WidgetMatchPair(teams[0].participant(), teams[1].participant()),
       start,
       date?.date,

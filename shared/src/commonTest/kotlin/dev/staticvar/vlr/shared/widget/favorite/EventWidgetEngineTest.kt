@@ -270,20 +270,22 @@ class EventWidgetEngineTest {
   }
 
   @Test
-  fun eventRefreshEncodesEventIdAndSendsOnlyValidDistinctFavoriteTeams() = runTest {
-    val id = "3122/part?#"
+  fun eventRefreshSendsOnlyValidDistinctFavoriteTeams() = runTest {
+    val id = "3122"
     val paths = mutableListOf<String>()
     val client = widgetTestClient { path, _, _ ->
       paths += path
-      WidgetTestResponse(scheduledEvent.replace("3122", id))
+      WidgetTestResponse(scheduledEvent)
     }
     try {
       val engine = engine(client, eventNow)
+      engine.refresh(eventRequest("3122/part?#"), null)
+      assertTrue(paths.isEmpty())
       val request = eventRequest(id, teams = listOf("2", "2", "0", "01", "x", "12345678901", "4915"))
       val result = assertIs<WidgetRefreshResult.Store>(engine.refresh(request, null))
       val saved = assertNotNull(WidgetCacheCodec.decode(result.record, eventKey(id)))
       assertEquals(RecordOrigin.Fresh, saved.origin)
-      assertEquals(listOf("/api/v1/widgets/events/3122%2Fpart%3F%23?favorite_teams=2&favorite_teams=4915"), paths)
+      assertEquals(listOf("/api/v1/widgets/events/3122?favorite_teams=2&favorite_teams=4915"), paths)
       assertEquals(WidgetTap.Event(id), engine.project(request, result.record, locale).frame.tap)
     } finally {
       client.close()
@@ -511,6 +513,8 @@ class EventWidgetEngineTest {
       val frame = assertIs<FavoriteWidgetFrame.Event>(projection.frame)
       val hero = assertIs<VisibleEventText.Scheduled>(assertIs<EventDisplayBody.Visible>(frame.medium.body).state).hero
       assertEquals("TEAM GEORGE vs Natus Vincere", hero.lead)
+      assertNull(hero.tap)
+      assertEquals(WidgetTap.Event("3122"), frame.tap)
       assertEquals("Today", hero.day)
       assertEquals("6:30\u202FPM", hero.time)
       assertEquals(listOf("/api/v1/widgets/events/3122?favorite_teams=4915"), paths)
@@ -654,9 +658,9 @@ class EventWidgetEngineTest {
   private val scheduledEvent = """
     {"event_id":"3122","name":"Project Blender 2026","status":"ongoing",
      "upcoming":[
-       {"id":"777919","day":"2026-10-21","start_time":"2026-10-21T16:00:00Z","status":"upcoming",
+       {"day":"2026-10-21","start_time":"2026-10-21T16:00:00Z","status":"upcoming",
         "teams":[{"name":"CGN Esports"},{"name":"Joblife"}]},
-       {"id":"777925","day":"2026-10-21","start_time":"2026-10-21T18:30:00Z","status":"upcoming",
+       {"id":"777925","vlr_match_id":"invalid","day":"2026-10-21","start_time":"2026-10-21T18:30:00Z","status":"upcoming",
         "teams":[{"name":"TEAM GEORGE"},{"name":"Natus Vincere","vlr_team_id":"4915"}]}],
      "groups":[{"name":"Group A","rows":[{"rank":1,"team":{"name":"Natus Vincere","vlr_team_id":"4915"},
         "wins":2,"losses":1,"map_difference":3}]}],
