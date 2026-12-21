@@ -131,7 +131,9 @@ internal object EventWidgetRules {
       it.phase is EventMatchPhase.Completed
     }.sortedWith(chronological)
     if (phase == EventPhase.Finished) {
-      val last = completed.lastOrNull()?.let(::victory)
+      val last = completed.lastOrNull {
+        it.fixture.start != null || it.fixture.floatingCalendarDay != null || victory(it) != null
+      }?.let(::victory)
       val champion = data.prizes.firstOrNull { it.position.trim().equals("1st", true) }?.team ?: last?.winner
       val hero = champion?.let { EventFinish.Champion(it, last?.takeIf { result -> sameTeam(result.winner, it) }) }
         ?: EventFinish.Unconfirmed(EventEnded(data.event.dates.endInclusive?.date, data.event.prizePool))

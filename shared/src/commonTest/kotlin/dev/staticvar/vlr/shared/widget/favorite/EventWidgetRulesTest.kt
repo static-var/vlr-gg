@@ -67,6 +67,24 @@ internal class EventWidgetRulesTest {
   }
 
   @Test
+  fun finishedEventIgnoresOnlyUndatedIncompleteResults() {
+    val event = data("2766")
+    val partial = event.matches.first().fixture.copy(
+      id = "partial",
+      start = null,
+      floatingCalendarDay = null,
+      participants = WidgetMatchPair(WidgetParticipant.Undecided, WidgetParticipant.Undecided),
+    )
+    val updated = event.copy(matches = event.matches + EventMatch(partial, EventMatchPhase.Completed(null)))
+    assertEquals("754737", champion(project(updated)).final?.matchId)
+    val noPrizes = updated.copy(prizes = emptyList())
+    assertEquals("754737", champion(project(noPrizes)).final?.matchId)
+    val later = partial.copy(id = "later", floatingCalendarDay = LocalDate(2026, 10, 19))
+    val pending = noPrizes.copy(matches = noPrizes.matches + EventMatch(later, EventMatchPhase.Completed(null)))
+    assertIs<EventFinish.Unconfirmed>(assertIs<VisibleEventState.Finished>(visible(project(pending))).hero)
+  }
+
+  @Test
   fun championPositionIsTrimmedAndCaseInsensitiveInAnUnorderedList() {
     val event = data("2766")
     val first = event.prizes.first { it.position == "1st" }.copy(position = " 1ST ")
