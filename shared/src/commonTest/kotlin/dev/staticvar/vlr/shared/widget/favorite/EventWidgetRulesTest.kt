@@ -216,6 +216,24 @@ internal class EventWidgetRulesTest {
   }
 
   @Test
+  fun incompleteEventMatchesKeepKnownSidesAndLeaveMissingSlotsUndecided() {
+    val event = decode(
+      """
+      {"event_id":"1","name":"Title","status":"ongoing",
+       "live":[{"status":"live","teams":[{"name":"A","score":1}]}],
+       "upcoming":[{"status":"tbd","teams":[]}],
+       "recent":[{"status":"completed","teams":[]}]}
+      """.trimIndent(),
+    )
+    val (live, upcoming, completed) = event.matches
+    assertEquals(WidgetTeam(null, "A"), live.fixture.participants.left.team)
+    assertEquals(WidgetParticipant.Undecided, live.fixture.participants.right)
+    assertEquals(EventMatchPhase.Live(null), live.phase)
+    assertEquals(WidgetMatchPair(WidgetParticipant.Undecided, WidgetParticipant.Undecided), upcoming.fixture.participants)
+    assertEquals(EventMatchPhase.Completed(null), completed.phase)
+  }
+
+  @Test
   fun eventBoundsAreIndependentOfTheLimitedScheduleAndLiveRowsTakePriority() {
     val event = decode(
       """

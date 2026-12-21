@@ -212,7 +212,10 @@ internal data class EventWidgetResponse(
     )
     val series = linkedMapOf<String, WidgetMatchResponse>()
     (live + upcoming + recent).forEachIndexed { index, match ->
-      if (match.teams.size == 2) series.getOrPut(match.fixtureId(index)) { match }
+      if (match.teams.size > 2) return@forEachIndexed
+      series.getOrPut(match.fixtureId(index)) {
+        if (match.teams.size == 2) match else match.copy(teams = List(2) { match.teams.getOrNull(it) ?: WidgetSideResponse() })
+      }
     }
     val data = EventData(
       metadata,
