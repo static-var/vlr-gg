@@ -14,8 +14,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -45,44 +43,18 @@ class TeamWidgetEngineTest {
   private val json = Json { ignoreUnknownKeys = true }
 
   @Test
-  fun successfulRefreshLoadsBaseRequestsInParallelThenOnlyTheSelectedDetail() = runTest {
+  fun refreshLoadsLiveOrUpcomingFromOneAuthenticatedTeamRequest() = runTest {
     for (phase in listOf("upcoming", "live")) {
-      val rankingStarted = CompletableDeferred<Unit>()
-      val previewsStarted = CompletableDeferred<Unit>()
       val paths = mutableListOf<String>()
       val headers = mutableListOf<String>()
-      val lock = Mutex()
       val client = widgetTestClient { path, authorization, appName ->
-        lock.withLock {
-          paths += path
-          headers += "$authorization|$appName"
-        }
-        when (path) {
-          rankingPath -> {
-            rankingStarted.complete(Unit)
-            previewsStarted.await()
-            WidgetTestResponse(ranking)
-          }
-
-          previewsPath -> {
-            previewsStarted.complete(Unit)
-            rankingStarted.await()
-            WidgetTestResponse(previews(phase) + "," + preview("later", "upcoming") + "]")
-          }
-
-          detailPath -> {
-            assertEquals(true, rankingStarted.isCompleted)
-            assertEquals(true, previewsStarted.isCompleted)
-            WidgetTestResponse(details)
-          }
-
-          else -> WidgetTestResponse("", HttpStatusCode.NotFound)
-        }
+        paths += path
+        headers += "$authorization|$appName"
+        WidgetTestResponse(widget(phase))
       }
       try {
         val engine = engine(client)
-        val result =
-          withContext(Dispatchers.Default) { withTimeout(5_000) { engine.refresh(request(), null) } }
+        val result = engine.refresh(request(), null)
         val stored = assertIs<WidgetRefreshResult.Store>(result)
         assertEquals(key, stored.key)
         val record = assertNotNull(WidgetCacheCodec.decode(stored.record, key))
@@ -130,10 +102,8 @@ class TeamWidgetEngineTest {
           assertEquals(WidgetTeam("1", "FNATIC", "FNC", "https://example.test/fnatic.png"), fixture.opponent)
           assertEquals(now + 7200.seconds, record.fetchAfter)
         }
-        assertEquals(setOf(rankingPath, previewsPath, detailPath), paths.toSet())
-        assertEquals(3, paths.size)
-        assertEquals(detailPath, paths.last())
-        assertEquals(setOf("test-token|dev.staticvar.vlr"), headers.toSet())
+        assertEquals(listOf(widgetPath), paths)
+        assertEquals(listOf("test-token|dev.staticvar.vlr"), headers)
         assertEquals(WidgetTap.Match("100"), engine.project(request(), stored.record, locale).frame.heroTap())
       } finally {
         client.close()
@@ -145,15 +115,13 @@ class TeamWidgetEngineTest {
   fun baseFailureKeepsTheOriginalValueAndFetchTimeAndIncrementsRevision() = runTest {
     val original = record(content(TeamState.Upcoming(fixture())), revision = 7)
     val completion = now + 60.seconds
-    for ((failedPath, response) in listOf(
-      rankingPath to WidgetTestResponse("", HttpStatusCode.NotFound),
-      rankingPath to WidgetTestResponse("", HttpStatusCode.ServiceUnavailable),
-      previewsPath to WidgetTestResponse("", HttpStatusCode.ServiceUnavailable),
-      previewsPath to WidgetTestResponse("{}"),
+    for (response in listOf(
+      WidgetTestResponse("", HttpStatusCode.NotFound),
+      WidgetTestResponse("", HttpStatusCode.ServiceUnavailable),
+      WidgetTestResponse("{}"),
+      WidgetTestResponse("""{"team_id":"3","name":"Wrong team"}"""),
     )) {
-      val client = widgetTestClient { path, _, _ ->
-        if (path == failedPath) response else WidgetTestResponse(if (path == rankingPath) ranking else "[]")
-      }
+      val client = widgetTestClient { _, _, _ -> response }
       try {
         val engine = engine(client, completion)
         val result =
@@ -246,25 +214,12 @@ class TeamWidgetEngineTest {
   }
 
   @Test
-  fun refreshEncodesEveryEntityClientAndMatchPathSegment() = runTest {
+  fun refreshEncodesOnlyTheTeamIdInTheWidgetPath() = runTest {
     val encodedKey = assertNotNull(WidgetKey.parse(WidgetKind.Team, "2/part?#", "saved/client?#"))
     val paths = mutableListOf<String>()
-    val lock = Mutex()
     val client = widgetTestClient { path, _, _ ->
-      lock.withLock { paths += path }
-      when (path) {
-        "/api/v2/rankings/teams/2%2Fpart%3F%23" -> WidgetTestResponse(
-          ranking.replace("\"id\":\"2\"", "\"id\":\"2/part?#\""),
-        )
-
-        "/api/v1/favorites/saved%2Fclient%3F%23/matches?include_results=false" -> WidgetTestResponse(
-          "[" + preview("100/part?#", "upcoming").replace("\"id\":\"2\"", "\"id\":\"2/part?#\"") + "]",
-        )
-
-        "/api/v1/matches/100%2Fpart%3F%23" -> WidgetTestResponse("{}")
-
-        else -> WidgetTestResponse("", HttpStatusCode.NotFound)
-      }
+      paths += path
+      WidgetTestResponse("""{"team_id":"2/part?#","name":"Sentinels"}""")
     }
     try {
       val request = request().copy(
@@ -277,92 +232,43 @@ class TeamWidgetEngineTest {
       val engine = engine(client)
       val result = assertIs<WidgetRefreshResult.Store>(engine.refresh(request, null))
       assertEquals(encodedKey, result.key)
-      assertEquals(
-        setOf(
-          "/api/v2/rankings/teams/2%2Fpart%3F%23",
-          "/api/v1/favorites/saved%2Fclient%3F%23/matches?include_results=false",
-          "/api/v1/matches/100%2Fpart%3F%23",
-        ),
-        paths.toSet(),
-      )
-      assertEquals(3, paths.size)
-      assertEquals(WidgetTap.Match("100/part?#"), engine.project(request, result.record, locale).frame.heroTap())
+      assertEquals(listOf("/api/v1/widgets/teams/2%2Fpart%3F%23"), paths)
     } finally {
       client.close()
     }
   }
 
   @Test
-  fun optionalDetailFailureStillStoresFreshBaseData() = runTest {
-    for (response in listOf(
-      WidgetTestResponse("", HttpStatusCode.ServiceUnavailable),
-      WidgetTestResponse("not json"),
-    )) {
-      val client = widgetTestClient { path, _, _ ->
-        when (path) {
-          rankingPath -> WidgetTestResponse(ranking)
-          previewsPath -> WidgetTestResponse(previews("upcoming") + "]")
-          else -> response
-        }
-      }
-      try {
-        val engine = engine(client)
-        val result = assertIs<WidgetRefreshResult.Store>(engine.refresh(request(), null))
-        val saved = assertNotNull(WidgetCacheCodec.decode(result.record, key))
-        assertEquals(RecordOrigin.Fresh, saved.origin)
-        assertEquals(now, assertIs<CachedValue.Team>(saved.value).fetchedAt)
-        val fixture = assertIs<TeamState.Upcoming>(assertIs<CachedValue.Team>(saved.value).value.state).fixture
-        assertEquals("100", fixture.id)
-        assertEquals("Week 1–Quarterfinals", fixture.stage)
-        assertNull(fixture.format)
-        assertEquals(WidgetTeam("1", "FNATIC", null, null), fixture.opponent)
-      } finally {
-        client.close()
-      }
+  fun cancellationDuringWidgetRequestDoesNotReachTheStoreCallback() = runTest {
+    val started = CompletableDeferred<Unit>()
+    val release = CompletableDeferred<Unit>()
+    val client = widgetTestClient { _, _, _ ->
+      started.complete(Unit)
+      release.await()
+      WidgetTestResponse(widget("live"))
     }
-  }
-
-  @Test
-  fun cancellationDuringBaseOrOptionalDetailsDoesNotReachTheStoreCallback() = runTest {
-    for (cancelledPath in listOf(rankingPath, previewsPath, detailPath)) {
-      val started = CompletableDeferred<Unit>()
-      val release = CompletableDeferred<Unit>()
-      val client = widgetTestClient { path, _, _ ->
-        if (path == cancelledPath) {
-          started.complete(Unit)
-          release.await()
-        }
-        WidgetTestResponse(
-          when (path) {
-            rankingPath -> ranking
-            previewsPath -> previews("live") + "]"
-            else -> details
-          },
-        )
-      }
-      val storedRecords = mutableListOf<WidgetRefreshResult.Store>()
-      var refreshCompleted = false
-      val callingJob = async {
-        val result = engine(client).refresh(
-          request(),
-          WidgetCacheCodec.encode(record(content(TeamState.Idle(null)))),
-        )
-        if (result is WidgetRefreshResult.Store) storedRecords += result
-        refreshCompleted = true
-      }
-      try {
-        withContext(Dispatchers.Default) { withTimeout(5_000) { started.await() } }
-        assertFalse(release.isCompleted)
-        callingJob.cancelAndJoin()
-        assertTrue(callingJob.isCancelled)
-        assertFailsWith<CancellationException> { callingJob.await() }
-        assertFalse(refreshCompleted)
-        assertEquals(emptyList(), storedRecords)
-      } finally {
-        release.complete(Unit)
-        callingJob.cancelAndJoin()
-        client.close()
-      }
+    val storedRecords = mutableListOf<WidgetRefreshResult.Store>()
+    var refreshCompleted = false
+    val callingJob = async {
+      val result = engine(client).refresh(
+        request(),
+        WidgetCacheCodec.encode(record(content(TeamState.Idle(null)))),
+      )
+      if (result is WidgetRefreshResult.Store) storedRecords += result
+      refreshCompleted = true
+    }
+    try {
+      withContext(Dispatchers.Default) { withTimeout(5_000) { started.await() } }
+      assertFalse(release.isCompleted)
+      callingJob.cancelAndJoin()
+      assertTrue(callingJob.isCancelled)
+      assertFailsWith<CancellationException> { callingJob.await() }
+      assertFalse(refreshCompleted)
+      assertEquals(emptyList(), storedRecords)
+    } finally {
+      release.complete(Unit)
+      callingJob.cancelAndJoin()
+      client.close()
     }
   }
 
@@ -371,7 +277,7 @@ class TeamWidgetEngineTest {
     var requests = 0
     val client = widgetTestClient { _, _, _ ->
       requests++
-      WidgetTestResponse(ranking)
+      WidgetTestResponse(idleWidget)
     }
     try {
       val engine = engine(client)
@@ -409,7 +315,7 @@ class TeamWidgetEngineTest {
 
   @Test
   fun missingCorruptOrMismatchedRecordsProjectAPlaceholderDueNow() {
-    val client = widgetTestClient { _, _, _ -> WidgetTestResponse(ranking) }
+    val client = widgetTestClient { _, _, _ -> WidgetTestResponse(idleWidget) }
     try {
       val engine = engine(client)
       val valid = record(content(TeamState.Idle(null)))
@@ -460,7 +366,7 @@ class TeamWidgetEngineTest {
 
   @Test
   fun sourceDecoderReadsCurrentFavoritesAndRejectsCorruptData() {
-    val client = widgetTestClient { _, _, _ -> WidgetTestResponse(ranking) }
+    val client = widgetTestClient { _, _, _ -> WidgetTestResponse(idleWidget) }
     try {
       val engine = engine(client)
       assertEquals(source(), engine.decodeSource(json.encodeToString(source())))
@@ -474,7 +380,7 @@ class TeamWidgetEngineTest {
 
   @Test
   fun walkingRenderDeadlinesMatchesTheSwiftUpcomingTimeline() {
-    val client = widgetTestClient { _, _, _ -> WidgetTestResponse(ranking) }
+    val client = widgetTestClient { _, _, _ -> WidgetTestResponse(idleWidget) }
     try {
       val engine = engine(client)
       val cases = listOf(
@@ -522,7 +428,7 @@ class TeamWidgetEngineTest {
 
   @Test
   fun offlineFreshRecordsExpireOnlyAfterTheLiveAndUpcomingFallbackLimits() {
-    val client = widgetTestClient { _, _, _ -> WidgetTestResponse(ranking) }
+    val client = widgetTestClient { _, _, _ -> WidgetTestResponse(idleWidget) }
     try {
       val engine = engine(client)
       for ((state, limit) in listOf(
@@ -559,7 +465,7 @@ class TeamWidgetEngineTest {
 
   @Test
   fun renderProjectionNeverMovesThePersistedFetchDeadline() {
-    val client = widgetTestClient { _, _, _ -> WidgetTestResponse(ranking) }
+    val client = widgetTestClient { _, _, _ -> WidgetTestResponse(idleWidget) }
     try {
       val engine = engine(client)
       val start = now + 120.seconds
@@ -578,7 +484,7 @@ class TeamWidgetEngineTest {
 
   @Test
   fun freshOverdueMatchesScheduleExpiryWhenTheyBecomeFallback() {
-    val client = widgetTestClient { _, _, _ -> WidgetTestResponse(ranking) }
+    val client = widgetTestClient { _, _, _ -> WidgetTestResponse(idleWidget) }
     try {
       val engine = engine(client)
       for (start in listOf(now - 25200.seconds, now - 21540.seconds)) {
@@ -639,10 +545,9 @@ class TeamWidgetEngineTest {
   @Test
   fun changedClientUsesTheCurrentSourceForProjectionAndRefreshKeys() = runTest {
     val paths = mutableListOf<String>()
-    val lock = Mutex()
     val client = widgetTestClient { path, _, _ ->
-      lock.withLock { paths += path }
-      WidgetTestResponse(if (path == rankingPath) ranking else "[]")
+      paths += path
+      WidgetTestResponse(idleWidget)
     }
     try {
       val engine = engine(client)
@@ -663,8 +568,7 @@ class TeamWidgetEngineTest {
       assertIs<FavoriteWidgetFrame.Team>(projection.frame)
       assertEquals(expectedKey, projection.key)
       assertEquals(1L, projection.recordRevision)
-      assertEquals(setOf(rankingPath, "/api/v1/favorites/new-client/matches?include_results=false"), paths.toSet())
-      assertEquals(2, paths.size)
+      assertEquals(listOf(widgetPath), paths)
     } finally {
       client.close()
     }
@@ -675,9 +579,9 @@ class TeamWidgetEngineTest {
     val completion = now + 60.seconds
     for (succeeds in listOf(true, false)) {
       var clockReads = 0
-      val client = widgetTestClient { path, _, _ ->
+      val client = widgetTestClient { _, _, _ ->
         if (succeeds) {
-          WidgetTestResponse(if (path == rankingPath) ranking else "[]")
+          WidgetTestResponse(idleWidget)
         } else {
           WidgetTestResponse("", HttpStatusCode.ServiceUnavailable)
         }
@@ -710,55 +614,28 @@ class TeamWidgetEngineTest {
   }
 
   @Test
-  fun teamProfileIdentityIsReplacedWithTheRequestedKeyIdentity() = runTest {
-    val client = widgetTestClient { path, _, _ ->
-      WidgetTestResponse(if (path == rankingPath) ranking.replace("\"id\":\"2\"", "\"id\":\"wrong-team\"") else "[]")
+  fun idleWidgetMapsRecentScoresFromTheFavoriteTeamsSide() = runTest {
+    val client = widgetTestClient { _, _, _ ->
+      WidgetTestResponse(
+        """
+          {"team_id":"2","name":"Sentinels","recent":[
+            {"id":"99","status":"completed","side":1,"won":true,"day":"2026-10-15",
+             "teams":[{"name":"FNATIC","vlr_team_id":"1","score":1},
+                      {"name":"Sentinels","vlr_team_id":"2","score":2}]}
+          ]}
+        """.trimIndent(),
+      )
     }
     try {
-      val engine = engine(client)
-      val result = assertIs<WidgetRefreshResult.Store>(engine.refresh(request(), null))
-      assertEquals(key, result.key)
+      val result = assertIs<WidgetRefreshResult.Store>(engine(client).refresh(request(), null))
       val saved = assertNotNull(WidgetCacheCodec.decode(result.record, key))
-      assertEquals(RecordOrigin.Fresh, saved.origin)
-      val data = assertIs<CachedValue.Team>(saved.value)
-      assertEquals(now, data.fetchedAt)
-      assertEquals("2", data.value.header.team.id)
-      assertEquals("Sentinels", data.value.header.team.name)
-      assertIs<FavoriteWidgetFrame.Team>(engine.project(request(), result.record, locale).frame)
-    } finally {
-      client.close()
-    }
-  }
-
-  @Test
-  fun unknownEarlierPreviewDoesNotHideTheLaterUpcomingMatch() = runTest {
-    val paths = mutableListOf<String>()
-    val lock = Mutex()
-    val client = widgetTestClient { path, _, _ ->
-      lock.withLock { paths += path }
-      when (path) {
-        rankingPath -> WidgetTestResponse(ranking)
-
-        previewsPath -> WidgetTestResponse(
-          "[" + preview("tbd-first", "tbd").dropLast(1) + ",\"time\":\"2026-10-16T12:30:00Z\"}," +
-            preview("upcoming-later", "upcoming").dropLast(1) + ",\"time\":\"2026-10-16T13:00:00Z\"}]",
-        )
-
-        "/api/v1/matches/upcoming-later" -> WidgetTestResponse(details)
-
-        else -> WidgetTestResponse("", HttpStatusCode.NotFound)
-      }
-    }
-    try {
-      val engine = engine(client)
-      val result = assertIs<WidgetRefreshResult.Store>(engine.refresh(request(), null))
-      val saved = assertNotNull(WidgetCacheCodec.decode(result.record, key))
-      val fixture = assertIs<TeamState.Upcoming>(assertIs<CachedValue.Team>(saved.value).value.state).fixture
-      assertEquals("upcoming-later", fixture.id)
-      assertEquals(Instant.parse("2026-10-16T13:00:00Z"), fixture.start)
-      assertEquals(setOf(rankingPath, previewsPath, "/api/v1/matches/upcoming-later"), paths.toSet())
-      assertEquals(3, paths.size)
-      assertEquals(WidgetTap.Match("upcoming-later"), engine.project(request(), result.record, locale).frame.heroTap())
+      val content = assertIs<CachedValue.Team>(saved.value).value
+      val latest = content.history.single()
+      assertEquals(latest, assertIs<TeamState.Idle>(content.state).latest)
+      assertEquals("FNATIC", latest.opponent.name)
+      assertEquals("2–1", latest.score?.text)
+      assertEquals("2026-10-15", latest.day.toString())
+      assertEquals(FormMark.Win, content.form.last())
     } finally {
       client.close()
     }
@@ -837,19 +714,26 @@ class TeamWidgetEngineTest {
     json,
   )
 
-  private fun previews(phase: String): String = "[" + preview("100", phase)
+  private val widgetPath = "/api/v1/widgets/teams/2"
+  private val idleWidget = """{"team_id":"2","name":"Sentinels"}"""
 
-  private fun preview(id: String, phase: String): String = """
-    {"id":"$id","event":"Masters","series":"Week 1–Quarterfinals","status":"$phase","team1":{"id":"2","name":"Sentinels","score":1},"team2":{"id":"1","name":"FNATIC","score":0}}
-  """.trimIndent()
-
-  private val rankingPath = "/api/v2/rankings/teams/2"
-  private val previewsPath = "/api/v1/favorites/saved-client/matches?include_results=false"
-  private val detailPath = "/api/v1/matches/100"
-  private val ranking = """
-    {"team":{"id":"2","name":"Sentinels","tag":"SEN"},"rank":4,"region":"Americas","region_rank":1,"recent":[]}
-  """.trimIndent()
-  private val details = """
-    {"total_maps":3,"map_count":5,"teams":[{"id":"1","name":"FNATIC","tag":"FNC","img":"https://example.test/fnatic.png"},{"id":"2","name":"Sentinels"}],"veto":[{"team":"SEN","action":"pick","map":"Ascent"}],"data":[{"map":"Ascent","live":true,"teams":[{"name":"Sentinels","score":7},{"name":"FNATIC","score":5}]}],"current_map":{"name":"Ascent","number":1,"scores":[5,7]},"event":{"stage":"Upper final"}}
-  """.trimIndent()
+  private fun widget(phase: String): String {
+    val live = if (phase == "live") {
+      """
+        {"id":"100","tournament":"Masters","stage":"Upper final","best_of":3,"status":"live","side":1,
+         "teams":[{"vlr_team_id":"1","name":"FNATIC","score":0},{"vlr_team_id":"2","name":"Sentinels","score":1}],
+         "maps":[{"name":"Ascent","number":1,"status":"live","scores":[5,7],"picked_by":1}]}
+      """.trimIndent()
+    } else {
+      "null"
+    }
+    return """
+      {"team_id":"2","name":"Sentinels","code":"SEN","rank":4,"region":"Americas","region_rank":1,
+       "live":$live,
+       "next":{"id":"${if (phase == "live") "101" else "100"}","tournament":"Masters","stage":"Upper final",
+               "best_of":3,"status":"upcoming","side":0,"start_time":"2026-10-17T13:00:00Z",
+               "teams":[{"vlr_team_id":"2","name":"Sentinels"},
+                        {"vlr_team_id":"1","name":"FNATIC","code":"FNC","img":"https://example.test/fnatic.png"}]}}
+    """.trimIndent()
+  }
 }
