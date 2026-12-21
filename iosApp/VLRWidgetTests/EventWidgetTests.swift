@@ -211,6 +211,25 @@ final class EventWidgetTests: XCTestCase {
         guard case .visible(.scheduled(_, .group)) = try content(plan(exact)).body else { return XCTFail() }
     }
 
+    func testPartialResultDoesNotHideTheLatestVictoryBetweenMatches() throws {
+        let json = """
+        {"event_id":"1","name":"Masters","status":"ongoing","recent":[
+          {"vlr_match_id":"1","status":"completed","start_time":"2026-10-20T10:00:00Z",
+           "teams":[{"name":"A","score":2},{"name":"B","score":1}]},
+          {"vlr_match_id":"2","status":"completed","teams":[{"name":"C"}]}],
+         "upcoming":[{"vlr_match_id":"3","status":"upcoming","start_time":"2026-10-21T10:00:00Z","teams":[]}]}
+        """
+        let response = try JSONDecoder().decode(EventResponse.self, from: Data(json.utf8))
+        let event = try response.data(for: "1", favorites: [], at: now, timeZone: zone)
+        guard case .visible(.between(let hero, _)) = try content(plan(event)).body else { return XCTFail() }
+        XCTAssertEqual(hero.last.matchID, "1")
+        XCTAssertEqual(hero.next.id, "3")
+        let past = EventWidgetData(event: event.event, matches: event.matches.filter { $0.phase != .upcoming },
+                                   groups: [], prizes: [], detail: nil)
+        guard case .visible(.gap(_, let list)) = try content(plan(past)).body else { return XCTFail() }
+        XCTAssertEqual(list.rows.map(\.fixture.id), ["2", "1"])
+    }
+
     func testExpiryAndResultCutoffReprojectAtExactBoundary() throws {
         let event = try data("3122")
         let fixture = event.matches.first { $0.fixture.id == "777919" }!.fixture

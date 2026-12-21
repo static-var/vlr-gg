@@ -130,8 +130,8 @@ enum EventWidgetEngine {
                 maps: data.detail?.matchID == first.fixture.id ? data.detail!.maps : [], otherLiveCount: live.count - 1))
         }
         let completed = data.matches.filter { if case .completed = $0.phase { return true }; return false }.sorted(by: chronological)
-        let last = completed.last.flatMap(EventWidgetVictory.init)
         if phase == .finished {
+            let last = completed.last.flatMap(EventWidgetVictory.init)
             let champion = data.prizes.first { $0.position.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "1st" }?.team ?? last?.winner
             if let champion {
                 let sameWinner = last.map { sameTeam($0.winner, champion) } ?? false
@@ -144,6 +144,7 @@ enum EventWidgetEngine {
             return .gap(phase == .notStarted ? .notListed(start: data.event.dates.start) : .nextUnlisted)
         }
         let next = nextMatch.fixture
+        let last = completed.reversed().lazy.compactMap(EventWidgetVictory.init).first { $0.scheduledStart != nil }
         if let last, let start = last.scheduledStart, let nextStart = next.start {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = timeZone
