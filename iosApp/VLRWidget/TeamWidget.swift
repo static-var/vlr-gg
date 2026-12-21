@@ -282,7 +282,7 @@ struct TeamWidgetView: View {
                 if !compact { Text(verbatim: mapSubtitle(map)).font(.system(size: 12)).foregroundStyle(palette.secondary).lineLimit(1) }
             }
             Spacer(minLength: 0)
-            Text(verbatim: map.score?.text ?? widgetString("Next", locale: locale)).font(.system(size: 17)).monospacedDigit()
+            Text(verbatim: map.scoreLabel(locale: locale)).font(.system(size: 17)).monospacedDigit()
                 .foregroundStyle(map.status == .live ? palette.accent : map.status == .won ? palette.ink : palette.secondary)
                 .widgetAccentable(map.status == .live)
         }.frame(height: compact ? 30 : 52)

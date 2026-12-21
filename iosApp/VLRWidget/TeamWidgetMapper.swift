@@ -9,7 +9,7 @@ struct TeamWidgetRankingResponse: Codable {
 
     struct Result: Codable {
         let match_id: String
-        let played_on: String
+        let date: WidgetDay?
         let opponent: WidgetTeam
         let team_score: Int?
         let opponent_score: Int?
@@ -21,7 +21,7 @@ enum TeamWidgetMapper {
     static func content(profile: TeamWidgetRankingResponse) -> TeamWidgetContent {
         let history = profile.recent.prefix(5).map { row in
             let score = row.team_score.flatMap { first in row.opponent_score.map { WidgetScore(team: first, opponent: $0) } }
-            return TeamWidgetRecentResult(id: row.match_id, date: WidgetDay(row.played_on), opponent: row.opponent,
+            return TeamWidgetRecentResult(id: row.match_id, date: row.date, opponent: row.opponent,
                 result: row.won ? .win(score) : .loss(score))
         }
         let results = Array(profile.recent.prefix(5).reversed()).map { $0.won ? TeamWidgetFormSlot.win : .loss }

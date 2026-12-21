@@ -33,6 +33,10 @@ struct WidgetMap: Codable, Equatable, Sendable {
     let pick: WidgetMapPick
     let status: WidgetMapStatus
     let score: WidgetScore?
+
+    func scoreLabel(locale: Locale) -> String {
+        status == .next ? widgetString("Next", locale: locale) : score?.text ?? "–"
+    }
 }
 
 enum WidgetParticipant: Codable, Equatable, Sendable {

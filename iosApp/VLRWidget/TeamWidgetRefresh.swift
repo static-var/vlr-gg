@@ -32,7 +32,7 @@ struct WidgetAPIMatch: Decodable {
     struct Map: Decodable {
         let number: Int
         let name, status: String
-        let scores: [Int?]
+        let scores: [Int?]?
         let winner, picked_by: Int?
         let decider: Bool?
     }
@@ -42,7 +42,9 @@ struct WidgetAPIMatch: Decodable {
         if let id = widgetField(id) { return "bracket:\(id)" }
         return "slot:\(index)"
     }
-    var date: WidgetDay? { WidgetDay(day ?? String((start_time ?? "").prefix(10))) }
+    var date: WidgetDay? {
+        day.flatMap(WidgetDay.init) ?? start_time.flatMap { WidgetDay(String($0.prefix(10))) }
+    }
     var format: WidgetSeriesFormat? { best_of.flatMap(WidgetSeriesFormat.init(rawValue:)) }
 
     func score(from index: Int, values: [Int?]? = nil) -> WidgetScore? {
@@ -60,11 +62,11 @@ struct WidgetAPIMatch: Decodable {
                 let tag = team.tag ?? team.name
                 pick = picker == index ? .team(tag) : .opponent(tag)
             } else { pick = map.decider == true ? .decider : .unknown }
-            let score = score(from: index, values: map.scores)
+            let score = map.scores.flatMap { score(from: index, values: $0) }
             let status: WidgetMapStatus
             switch map.status {
             case "completed":
-                if let winner = map.winner, teams.indices.contains(winner) {
+                if let winner = map.winner, (0...1).contains(winner) {
                     status = winner == index ? .won : .lost
                 } else if let score, score.team != score.opponent {
                     status = score.team > score.opponent ? .won : .lost
@@ -98,7 +100,7 @@ struct TeamResponse: Decodable {
             guard let side = side(of: match),
                   let opponent = match.teams[1 - side].team, let won = match.won ?? match.teams[side].winner else { return nil }
             let score = match.score(from: side)
-            return .init(match_id: match.fixtureID(at: index), played_on: match.day ?? String((match.start_time ?? "").prefix(10)),
+            return .init(match_id: match.fixtureID(at: index), date: match.date,
                          opponent: opponent, team_score: score?.team, opponent_score: score?.opponent, won: won)
         }
         let profile = TeamWidgetRankingResponse(team: .init(id: teamID, name: name, tag: widgetField(code), logo: widgetField(logo)),

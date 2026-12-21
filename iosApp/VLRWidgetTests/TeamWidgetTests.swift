@@ -289,6 +289,25 @@ final class TeamWidgetTests: XCTestCase {
         } catch WidgetRefreshError.httpStatus(503) {}
     }
 
+    func testMissingMapScoresDoNotUseSeriesScoresOrChangeMapStatus() throws {
+        let json = """
+        {"team_id":"2","name":"Sentinels","live":{"status":"live","side":0,
+         "teams":[{"name":"Sentinels","score":1},{"name":"Other","score":0}],
+         "maps":[{"number":1,"name":"Bind","status":"completed","winner":0},
+                 {"number":2,"name":"Lotus","status":"live"},
+                 {"number":3,"name":"Haven","status":"upcoming"}]},
+         "recent":[{"day":"2026-02-30","start_time":"2026-02-28T23:59:00Z","status":"completed","side":0,
+                    "won":true,"teams":[{"name":"Sentinels"},{"name":"Other"}]}]}
+        """
+        let response = try JSONDecoder().decode(TeamResponse.self, from: Data(json.utf8))
+        let value = try response.content(for: "2")
+        guard case .live(let series) = value.state else { return XCTFail("Expected live match") }
+        XCTAssertEqual(series.score?.text, "1–0")
+        XCTAssertEqual(series.maps.map(\.status), [.won, .live, .next])
+        XCTAssertEqual(series.maps.map { $0.scoreLabel(locale: locale) }, ["–", "–", "Next"])
+        XCTAssertEqual(value.history.first?.date, WidgetDay("2026-02-28"))
+    }
+
     func testTeamDefaultsAndIdentityValidation() throws {
         let response = try JSONDecoder().decode(TeamResponse.self, from: Data(#"{"team_id":"2","name":"Sentinels","logo":"-","code":"TBD"}"#.utf8))
         let value = try response.content(for: "2")
@@ -419,7 +438,8 @@ final class TeamWidgetTests: XCTestCase {
 
     private func content(live: Bool = false, ownSecond: Bool = false, ownTag: String? = "SEN") throws -> TeamWidgetContent {
         let history = try TeamWidgetContent.sampleProfile.recent.map { row -> [String: Any] in
-            ["vlr_match_id": row.match_id, "status": "completed", "day": row.played_on, "side": 0, "won": row.won,
+            let day = try XCTUnwrap(row.date)
+            return ["vlr_match_id": row.match_id, "status": "completed", "day": String(format: "%04d-%02d-%02d", day.year, day.month, day.day), "side": 0, "won": row.won,
              "teams": [["name": "Sentinels", "score": try XCTUnwrap(row.team_score)],
                        ["name": row.opponent.name, "score": try XCTUnwrap(row.opponent_score), "code": try XCTUnwrap(row.opponent.tag)]]]
         }
