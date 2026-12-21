@@ -750,7 +750,7 @@ class TeamWidgetEngineTest {
     return """
       {"team_id":"2","name":"Sentinels","code":"SEN","rank":4,"region":"Americas","region_rank":1,
        "live":$live,
-       "next":{"vlr_match_id":"777","vlr_match_id":"${if (phase == "live") "101" else "100"}","tournament":"Masters","stage":"Upper final",
+       "next":{"id":"777","vlr_match_id":"${if (phase == "live") "101" else "100"}","tournament":"Masters","stage":"Upper final",
                "best_of":3,"status":"upcoming","side":0,"start_time":"2026-10-17T13:00:00Z",
                "teams":[{"vlr_team_id":"2","name":"Sentinels"},
                         {"vlr_team_id":"1","name":"FNATIC","code":"FNC","img":"https://example.test/fnatic.png"}]}}
