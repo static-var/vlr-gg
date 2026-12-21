@@ -95,8 +95,7 @@ struct EventWidgetRefreshService {
               !source.clientId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let key = FavoriteWidgetKey(entityID: eventID, clientID: source.clientId)
         let favorites = Set(source.favorites.teamIds.filter(validWidgetID))
-        let query = favorites.sorted().prefix(200).map { "favorite_teams=\($0)" }.joined(separator: "&")
-        let path = "/api/v1/widgets/events/\(eventID)" + (query.isEmpty ? "" : "?" + query)
+        let path = "/api/v1/widgets/events/\(eventID)"
         let api = api
         return await store.refresh(for: key) {
             let response: EventResponse = try await api.get(path)

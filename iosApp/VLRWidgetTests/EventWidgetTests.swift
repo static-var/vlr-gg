@@ -334,7 +334,7 @@ final class EventWidgetTests: XCTestCase {
         XCTAssertEqual(event.detail?.maps.map(\.status), [.won, .lost, .live])
     }
 
-    func testRefreshUsesOneEventRequestWithFavoriteTeamsAndInlineMaps() async throws {
+    func testRefreshKeepsFavoritesLocalAndUsesInlineMaps() async throws {
         let bytes = Data("""
         {"event_id":"3122","name":"Masters","status":"ongoing","live":[
             {"id":"bracket","vlr_match_id":"777919","status":"live","best_of":3,
@@ -363,7 +363,7 @@ final class EventWidgetTests: XCTestCase {
         XCTAssertEqual(fetched?.value.groups.first?.standings.first?.wins, 2)
         XCTAssertEqual(fetched?.value.prizes.first?.position, "1st")
         let paths = await recorder.paths
-        XCTAssertEqual(paths, ["/api/v1/widgets/events/3122?favorite_teams=1&favorite_teams=2"])
+        XCTAssertEqual(paths, ["/api/v1/widgets/events/3122"])
         let headers = await recorder.headers
         XCTAssertEqual(headers, ["fixture-token|dev.staticvar.vlr|true"])
         let invalid = await service.refresh(eventID: "removed", source: source("3122"), at: now, timeZone: zone)
