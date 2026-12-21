@@ -129,5 +129,6 @@ internal object WidgetSeriesRules {
     return listOfNotNull(pick, locale.text(status)).joinToString(" · ")
   }
 
-  fun mapScoreText(map: WidgetMap, locale: WidgetLocale): String = map.score?.text ?: locale.text(WidgetTextKey.Next)
+  fun mapScoreText(map: WidgetMap, locale: WidgetLocale): String =
+    if (map.status == WidgetMapStatus.Next) locale.text(WidgetTextKey.Next) else map.score?.text ?: "–"
 }

@@ -145,7 +145,7 @@ internal class WidgetSeriesRulesTest {
   }
 
   @Test
-  fun `map rows compose pick and status text and use Next without a score`() {
+  fun `map rows compose pick and status text and reserve Next for upcoming maps`() {
     val cases = listOf(
       map("Haven", WidgetMapStatus.Won, WidgetScore(13, 8)).copy(pick = WidgetMapPick.Team("SEN")) to "SEN pick · Won",
       map("Haven", WidgetMapStatus.Lost, WidgetScore(9, 13)).copy(pick = WidgetMapPick.Opponent("FNC")) to
@@ -157,6 +157,9 @@ internal class WidgetSeriesRulesTest {
       assertEquals(expected, WidgetSeriesRules.mapSubtitle(map, locale))
     }
     assertEquals("13–8", WidgetSeriesRules.mapScoreText(cases.first().first, locale))
+    for (status in listOf(WidgetMapStatus.Live, WidgetMapStatus.Won, WidgetMapStatus.Lost)) {
+      assertEquals("–", WidgetSeriesRules.mapScoreText(map("Haven", status), locale))
+    }
     assertEquals("Next", WidgetSeriesRules.mapScoreText(cases.last().first, locale))
   }
 
