@@ -137,6 +137,22 @@ internal class EventWidgetRulesTest {
   }
 
   @Test
+  fun undatedPartialResultDoesNotHideTheLastVictory() {
+    val event = data("3122")
+    val at = instant("2026-10-04T15:00:00Z")
+    val expected = assertIs<VisibleEventState.Between>(visible(project(event, at)))
+    val partial = event.matches.first().fixture.copy(
+      id = "partial",
+      start = null,
+      floatingCalendarDay = null,
+      participants = WidgetMatchPair(WidgetParticipant.Undecided, WidgetParticipant.Undecided),
+    )
+    val updated = event.copy(matches = event.matches + EventMatch(partial, EventMatchPhase.Completed(null)))
+    val actual = assertIs<VisibleEventState.Between>(visible(project(updated, at)))
+    assertEquals(expected.last, actual.last)
+  }
+
+  @Test
   fun headerUsesNextStageAfterBetweenRedaction() {
     val event = data("3122")
     val at = instant("2026-10-04T15:00:00Z")
