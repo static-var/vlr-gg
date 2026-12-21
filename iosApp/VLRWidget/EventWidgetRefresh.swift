@@ -43,7 +43,7 @@ struct EventResponse: Decodable {
         var seen = Set<String>()
         let matches = all.enumerated().compactMap { index, match -> EventWidgetMatch? in
             let id = match.fixtureID(at: index)
-            guard match.teams.count == 2, seen.insert(id).inserted else { return nil }
+            guard match.teams.count <= 2, seen.insert(id).inserted else { return nil }
             let phase: EventMatchPhase
             switch match.status {
             case "completed": phase = .completed(match.score(from: 0))
@@ -51,8 +51,8 @@ struct EventResponse: Decodable {
             case "upcoming", "tbd": phase = .upcoming
             default: phase = .unknown
             }
-            let pair = WidgetMatchPair(left: match.teams[0].team.map(WidgetParticipant.team) ?? .undecided,
-                                       right: match.teams[1].team.map(WidgetParticipant.team) ?? .undecided)
+            let pair = WidgetMatchPair(left: match.teams.first?.team.map(WidgetParticipant.team) ?? .undecided,
+                                       right: match.teams.dropFirst().first?.team.map(WidgetParticipant.team) ?? .undecided)
             let fixture = EventWidgetFixture(id: id, participants: pair, start: widgetInstant(match.start_time),
                 day: match.date, round: match.label ?? "", stage: widgetField(match.stage) ?? widgetField(stage) ?? "", format: match.format)
             return .init(fixture: fixture, phase: phase)
@@ -73,7 +73,7 @@ struct EventResponse: Decodable {
         let selected = EventWidgetEngine.selection(in: data, fetchedAt: date, favoriteTeamIDs: favorites,
             phase: phase, at: date, timeZone: timeZone)
         guard let id = selected.detailMatchID,
-              let index = all.indices.first(where: { all[$0].fixtureID(at: $0) == id && all[$0].teams.count == 2 }) else { return data }
+              let index = all.indices.first(where: { all[$0].fixtureID(at: $0) == id && all[$0].teams.count <= 2 }) else { return data }
         let maps = all[index].mappedMaps(from: 0)
         if !maps.isEmpty { data.detail = .init(matchID: id, maps: maps) }
         return data

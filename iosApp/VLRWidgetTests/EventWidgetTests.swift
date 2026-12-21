@@ -151,6 +151,20 @@ final class EventWidgetTests: XCTestCase {
         XCTAssertEqual(EventWidgetDates.progress(bounds, phase: .notStarted, at: during, timeZone: zone), .empty)
     }
 
+    func testOpenSlotsAndDayFallbackKeepPartialEventFixtures() throws {
+        let json = """
+        {"event_id":"1","name":"Masters","status":"upcoming","upcoming":[
+          {"status":"tbd","teams":[],"day":"","start_time":"2026-10-22T10:00:00Z"},
+          {"status":"upcoming","teams":[{"name":"A"}],"day":"2026-10-21","start_time":"2026-10-22T01:00:00Z"},
+          {"status":"upcoming","teams":[{},{},{}]}]}
+        """
+        let response = try JSONDecoder().decode(EventResponse.self, from: Data(json.utf8))
+        let event = try response.data(for: "1", favorites: [], at: now, timeZone: zone)
+        XCTAssertEqual(event.matches.map(\.fixture.day), [WidgetDay("2026-10-22"), WidgetDay("2026-10-21")])
+        XCTAssertEqual(event.matches.first?.fixture.participants, .init(left: .undecided, right: .undecided))
+        XCTAssertEqual(event.matches.last?.fixture.participants, .init(left: .team(.init(id: nil, name: "A")), right: .undecided))
+    }
+
     func testRosterSourcesUnknownSlotsAndMalformedOptionalFacts() throws {
         let event = try data("2977")
         let sentinels = event.groups.flatMap(\.standings).first { $0.team.name == "Sentinels" }?.team
