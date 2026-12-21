@@ -1,6 +1,6 @@
 import Foundation
 
-private struct EventResponse: Decodable {
+struct EventResponse: Decodable {
     let event_id, name, status: String
     let logo, location, prize_pool, start_time, end_time, stage: String?
     let live, upcoming, recent: [WidgetAPIMatch]?
@@ -37,8 +37,8 @@ private struct EventResponse: Decodable {
         }
         let bounds = EventDateBounds(start: start_time.flatMap { WidgetDay(String($0.prefix(10))) },
                                      endInclusive: end_time.flatMap { WidgetDay(String($0.prefix(10))) })
-        let event = EventWidgetMetadata(id: eventID, title: name, logo: logo, location: location ?? "",
-            prizePool: prize_pool, dates: bounds, reportedStatus: EventReportedStatus(rawValue: status) ?? .unknown)
+        let event = EventWidgetMetadata(id: eventID, title: name, logo: widgetField(logo), location: location ?? "",
+            prizePool: widgetField(prize_pool), dates: bounds, reportedStatus: EventReportedStatus(rawValue: status) ?? .unknown)
         let all = (live ?? []) + (upcoming ?? []) + (recent ?? [])
         var seen = Set<String>()
         let matches = all.enumerated().compactMap { index, match -> EventWidgetMatch? in
@@ -54,7 +54,7 @@ private struct EventResponse: Decodable {
             let pair = WidgetMatchPair(left: match.teams[0].team.map(WidgetParticipant.team) ?? .undecided,
                                        right: match.teams[1].team.map(WidgetParticipant.team) ?? .undecided)
             let fixture = EventWidgetFixture(id: id, participants: pair, start: widgetInstant(match.start_time),
-                day: match.date, round: match.label ?? "", stage: match.stage ?? stage ?? "", format: match.format)
+                day: match.date, round: match.label ?? "", stage: widgetField(match.stage) ?? widgetField(stage) ?? "", format: match.format)
             return .init(fixture: fixture, phase: phase)
         }
         let tables = (groups ?? []).compactMap { group -> EventWidgetGroup? in
@@ -68,16 +68,15 @@ private struct EventResponse: Decodable {
             guard let team = placement.team.team else { return nil }
             return .init(position: placement.position, amount: placement.prize ?? "", team: team)
         }
-        let data = EventWidgetData(event: event, matches: matches, groups: tables, prizes: prizes, detail: nil)
+        var data = EventWidgetData(event: event, matches: matches, groups: tables, prizes: prizes, detail: nil)
         let phase = EventWidgetEngine.phase(in: data, fetchedAt: date, at: date, timeZone: timeZone)
         let selected = EventWidgetEngine.selection(in: data, fetchedAt: date, favoriteTeamIDs: favorites,
             phase: phase, at: date, timeZone: timeZone)
         guard let id = selected.detailMatchID,
-              let index = all.indices.first(where: { all[$0].fixtureID(at: $0) == id && all[$0].teams.count == 2 }),
-              let fixture = matches.first(where: { $0.fixture.id == id })?.fixture else { return data }
+              let index = all.indices.first(where: { all[$0].fixtureID(at: $0) == id && all[$0].teams.count == 2 }) else { return data }
         let maps = all[index].mappedMaps(from: 0)
-        guard !maps.isEmpty else { return data }
-        return data.adding(.init(matchID: id, maps: maps), participants: fixture.participants, format: fixture.format)
+        if !maps.isEmpty { data.detail = .init(matchID: id, maps: maps) }
+        return data
     }
 }
 

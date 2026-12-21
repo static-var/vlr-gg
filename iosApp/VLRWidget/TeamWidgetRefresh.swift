@@ -78,7 +78,7 @@ struct WidgetAPIMatch: Decodable {
     }
 }
 
-private struct TeamResponse: Decodable {
+struct TeamResponse: Decodable {
     let team_id, name: String
     let code, logo, region: String?
     let rank, region_rank: Int?
@@ -101,14 +101,14 @@ private struct TeamResponse: Decodable {
             return .init(match_id: match.fixtureID(at: index), played_on: match.day ?? String((match.start_time ?? "").prefix(10)),
                          opponent: opponent, team_score: score?.team, opponent_score: score?.opponent, won: won)
         }
-        let profile = TeamWidgetRankingResponse(team: .init(id: teamID, name: name, tag: code, logo: logo),
-            rank: rank, region: region, region_rank: region_rank, recent: results)
+        let profile = TeamWidgetRankingResponse(team: .init(id: teamID, name: name, tag: widgetField(code), logo: widgetField(logo)),
+            rank: rank, region: widgetField(region), region_rank: region_rank, recent: results)
         var content = TeamWidgetMapper.content(profile: profile)
         for (index, match) in [live, next].enumerated() {
             guard let match, let side = side(of: match) else { continue }
             let fixture = TeamWidgetFixture(id: match.fixtureID(at: index), opponent: match.teams[1 - side].team,
                 start: widgetInstant(match.start_time), event: match.tournament ?? "",
-                stage: widgetField(match.stage) ?? match.label ?? "", format: match.format?.label ?? "")
+                stage: widgetField(match.stage) ?? widgetField(match.label) ?? "", format: match.format?.label ?? "")
             if match.status == "live" || match.status == "ongoing" {
                 content.form.append(.live)
                 content.state = .live(.init(fixture: fixture, score: match.score(from: side), maps: match.mappedMaps(from: side)))

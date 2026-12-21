@@ -19,7 +19,7 @@ final class TeamWidgetTests: XCTestCase {
         for (offset, expected) in cases {
             XCTAssertEqual(WidgetKickoff.make(start: offset.map { now.addingTimeInterval($0) }, now: now, locale: locale, timeZone: zone), expected)
         }
-        let start = TeamWidgetMapper.date("2026-10-22T20:00:00Z")!
+        let start = widgetInstant("2026-10-22T20:00:00Z")!
         XCTAssertEqual(WidgetKickoff.make(start: start, now: now, locale: locale, timeZone: zone), .scheduled(day: "Thu, Oct 22", time: "8:00\u{202F}PM"))
         XCTAssertEqual(WidgetKickoff.make(start: start, now: now, locale: Locale(identifier: "de_DE"), timeZone: zone), .scheduled(day: "Do. 22. Okt.", time: "20:00"))
         XCTAssertEqual(WidgetKickoff.make(start: now.addingTimeInterval(86_400), now: now, locale: Locale(identifier: "de_DE"), timeZone: zone),
@@ -69,10 +69,10 @@ final class TeamWidgetTests: XCTestCase {
     }
 
     func testMatchTimesParseInstantsWithAndWithoutFractionalSeconds() throws {
-        let whole = try XCTUnwrap(TeamWidgetMapper.date("2026-10-22T20:00:00Z"))
-        let fractional = try XCTUnwrap(TeamWidgetMapper.date("2026-10-22T20:00:00.125Z"))
+        let whole = try XCTUnwrap(widgetInstant("2026-10-22T20:00:00Z"))
+        let fractional = try XCTUnwrap(widgetInstant("2026-10-22T20:00:00.125Z"))
         XCTAssertEqual(fractional.timeIntervalSince(whole), 0.125, accuracy: 0.001)
-        XCTAssertNil(TeamWidgetMapper.date("2026-10-15"))
+        XCTAssertNil(widgetInstant("2026-10-15"))
     }
 
     func testResultDayKeepsItsCalendarDateInEveryTimeZone() throws {
@@ -112,12 +112,12 @@ final class TeamWidgetTests: XCTestCase {
         XCTAssertEqual(series.maps.map(\.pick), [.team("SEN"), .opponent("FNC"), .decider, .decider])
         XCTAssertEqual(content.history.map(\.id), ["1", "2", "3", "4", "5"])
         XCTAssertEqual(content.header.rank, 4)
-        let reversedDetails = try self.content(live: true, detailsOppositeOrder: true)
-        guard case .live(let reversed) = reversedDetails.state else { return XCTFail("Expected live series") }
+        let leftSide = try self.content(live: true)
+        guard case .live(let reversed) = leftSide.state else { return XCTFail("Expected live series") }
         XCTAssertEqual(reversed.maps.map(\.score?.text), ["13–8", "9–13", "7–5", nil])
-        let missingPreviewTag = try self.content(live: true, ownTag: nil)
-        guard case .live(let withoutTag) = missingPreviewTag.state else { return XCTFail("Expected live series") }
-        XCTAssertEqual(withoutTag.maps.first?.pick, .team("SEN"))
+        let missingTeamTag = try self.content(live: true, ownTag: nil)
+        guard case .live(let withoutTag) = missingTeamTag.state else { return XCTFail("Expected live series") }
+        XCTAssertEqual(withoutTag.maps.first?.pick, .team("Sentinels"))
     }
 
     func testRedactionRemovesResultsSeriesScoresAndAllMapProgress() throws {
@@ -224,18 +224,15 @@ final class TeamWidgetTests: XCTestCase {
     }
 
     func testMatchSelectionPrefersLiveThenNextAndIgnoresUnrelatedOrCompleted() throws {
-        let decoder = JSONDecoder()
-        let matches = try decoder.decode([RemoteMatchPreview].self, from: Data("""
-        [
-          {"id":"other","event":"Masters","series":"Bo3","status":"live","team1":{"id":"9","name":"Other"},"team2":{"id":"8","name":"Other"}},
-          {"id":"later","event":"Masters","series":"Bo3","status":"upcoming","time":"2026-10-23T20:00:00Z","team1":{"id":"2","name":"Sentinels"},"team2":{"id":"1","name":"FNATIC"}},
-          {"id":"next","event":"Masters","series":"Bo3","status":"upcoming","time":"2026-10-22T20:00:00Z","team1":{"id":"2","name":"Sentinels"},"team2":{"name":"TBD"}},
-          {"id":"final","event":"Masters","series":"Bo3","status":"completed","team1":{"id":"2","name":"Sentinels"},"team2":{"id":"1","name":"FNATIC"}},
-          {"id":"live","event":"Masters","series":"Bo3","status":"live","team1":{"id":"1","name":"FNATIC"},"team2":{"id":"2","name":"Sentinels"}}
-        ]
-        """.utf8))
-        XCTAssertEqual(TeamWidgetMapper.match(for: "2", in: matches)?.id, "live")
-        XCTAssertEqual(TeamWidgetMapper.match(for: "2", in: Array(matches.dropLast()))?.id, "next")
+        for (team, status, expected) in [("2", "live", "1"), ("9", "live", "2"), ("2", "completed", "2")] {
+            let json = """
+            {"team_id":"2","name":"Sentinels","live":{"vlr_match_id":"1","status":"\(status)","side":0,
+             "teams":[{"vlr_team_id":"\(team)"},{"name":"Other"}]},
+             "next":{"vlr_match_id":"2","status":"upcoming","side":0,"teams":[{"vlr_team_id":"2"},{}]}}
+            """
+            let response = try JSONDecoder().decode(TeamResponse.self, from: Data(json.utf8))
+            XCTAssertEqual(try response.content(for: "2").fixture?.id, expected)
+        }
     }
 
     func testFixturesWithoutVLRLinksRemainVisible() async throws {
@@ -292,35 +289,26 @@ final class TeamWidgetTests: XCTestCase {
         } catch WidgetRefreshError.httpStatus(503) {}
     }
 
-    func testDetailsDecodeMissingListsAndNestedDefaults() throws {
-        let decoder = JSONDecoder()
-        let minimal = try decoder.decode(WidgetMatchDetailsResponse.self, from: Data("{\"event\":{\"stage\":\"Final\"},\"total_maps\":3}".utf8))
-        XCTAssertTrue(minimal.veto.isEmpty)
-        XCTAssertTrue(minimal.data.isEmpty)
-        XCTAssertTrue(minimal.teams.isEmpty)
-        XCTAssertEqual(minimal.event?.stage, "Final")
-        XCTAssertEqual(minimal.total_maps, 3)
-        let nested = try decoder.decode(WidgetMatchDetailsResponse.self, from: Data("{\"veto\":[{}],\"data\":[{}]}".utf8))
-        XCTAssertEqual(nested.veto.first?.action, "unknown")
-        XCTAssertEqual(nested.veto.first?.map, "")
-        XCTAssertEqual(nested.data.first?.map, "")
-        XCTAssertEqual(nested.data.first?.teams.count, 0)
+    func testTeamDefaultsAndIdentityValidation() throws {
+        let response = try JSONDecoder().decode(TeamResponse.self, from: Data(#"{"team_id":"2","name":"Sentinels","logo":"-","code":"TBD"}"#.utf8))
+        let value = try response.content(for: "2")
+        XCTAssertNil(value.header.team.logo)
+        XCTAssertNil(value.header.team.tag)
+        XCTAssertEqual(value.state, .idle(nil))
+        XCTAssertThrowsError(try response.content(for: "3"))
     }
 
-    func testUpcomingDetailsMapCountFallbackAndPreviewFormat() throws {
-        let profile = try JSONDecoder().decode(TeamWidgetRankingResponse.self, from: Data("""
-        {"team":{"id":"2","name":"Sentinels"},"recent":[]}
-        """.utf8))
-        let match = try JSONDecoder().decode(RemoteMatchPreview.self, from: Data("""
-        {"id":"100","event":"Masters","series":"Bo5","status":"upcoming","team1":{"id":"2","name":"Sentinels"},"team2":{"id":"1","name":"FNATIC","img":"https://example.test/preview.png","tag":"FNC"}}
-        """.utf8))
-        for (counts, expected) in [("\"total_maps\":3,\"map_count\":5", "Bo3"), ("\"map_count\":1", "Bo1"), ("\"total_maps\":2", "Bo5"), ("\"total_maps\":2,\"map_count\":3", "Bo5")] {
-            let details = try JSONDecoder().decode(WidgetMatchDetailsResponse.self,
-                from: Data("{\"veto\":[],\"data\":[],\"teams\":[],\(counts)}".utf8))
-            let result = TeamWidgetMapper.content(profile: profile, match: match, details: details)
-            XCTAssertEqual(result.fixture, TeamWidgetFixture(id: "100",
-                opponent: .init(id: "1", name: "FNATIC", tag: "FNC", logo: "https://example.test/preview.png"),
-                start: nil, event: "Masters", stage: "", format: expected))
+    func testUpcomingBestOfAndStageFallback() throws {
+        for (count, expected) in [(1, "Bo1"), (3, "Bo3"), (5, "Bo5"), (2, "")] {
+            let json = """
+            {"team_id":"2","name":"Sentinels","next":{"vlr_match_id":"100","status":"upcoming","side":0,
+             "tournament":"Masters","stage":"TBD","label":"Upper final","best_of":\(count),
+             "teams":[{"vlr_team_id":"2"},{"vlr_team_id":"1","name":"FNATIC","code":"FNC"}]}}
+            """
+            let response = try JSONDecoder().decode(TeamResponse.self, from: Data(json.utf8))
+            XCTAssertEqual(try response.content(for: "2").fixture, TeamWidgetFixture(id: "100",
+                opponent: .init(id: "1", name: "FNATIC", tag: "FNC"),
+                start: nil, event: "Masters", stage: "Upper final", format: expected))
         }
     }
 
@@ -429,24 +417,29 @@ final class TeamWidgetTests: XCTestCase {
         return directory
     }
 
-    private func content(live: Bool = false, ownSecond: Bool = false, detailsOppositeOrder: Bool = false, ownTag: String? = "SEN") throws -> TeamWidgetContent {
-        let profile = TeamWidgetContent.sampleProfile
-        guard live else { return TeamWidgetMapper.content(profile: profile, match: nil, details: nil) }
-        let own = RemoteMatchPreview.Team(id: "2", name: "Sentinels", img: nil, score: 1, tag: ownTag)
-        let opponent = RemoteMatchPreview.Team(id: "1", name: "FNATIC", img: nil, score: 1, tag: "FNC")
-        let match = RemoteMatchPreview(id: "100", event: "Masters London", series: "Bo3", status: "live", time: nil,
-            team1: ownSecond ? opponent : own, team2: ownSecond ? own : opponent,
-            current_map: .init(name: "Ascent", number: 3, scores: ownSecond ? [5, 7] : [7, 5]))
-        func map(_ name: String, _ scores: [Int], live: Bool = false) -> WidgetMatchDetailsResponse.Map {
-            let teams = [RemoteMatchPreview.Team(id: nil, name: "Sentinels", img: nil, score: scores[0], tag: nil),
-                RemoteMatchPreview.Team(id: nil, name: "FNATIC", img: nil, score: scores[1], tag: nil)]
-            return .init(map: name, live: live, teams: ownSecond ? teams.reversed() : teams)
+    private func content(live: Bool = false, ownSecond: Bool = false, ownTag: String? = "SEN") throws -> TeamWidgetContent {
+        let history = try TeamWidgetContent.sampleProfile.recent.map { row -> [String: Any] in
+            ["vlr_match_id": row.match_id, "status": "completed", "day": row.played_on, "side": 0, "won": row.won,
+             "teams": [["name": "Sentinels", "score": try XCTUnwrap(row.team_score)],
+                       ["name": row.opponent.name, "score": try XCTUnwrap(row.opponent_score), "code": try XCTUnwrap(row.opponent.tag)]]]
         }
-        let details = WidgetMatchDetailsResponse(veto: [.init(team: "SEN", action: "pick", map: "Haven"), .init(team: "FNC", action: "pick", map: "Lotus"), .init(team: nil, action: "remains", map: "Ascent"), .init(team: nil, action: "remains", map: "Split")],
-            data: [map("Haven", [13, 8]), map("Lotus", [9, 13]), map("Ascent", [7, 5], live: true)],
-            teams: ownSecond != detailsOppositeOrder ? [opponent, own] : [own, opponent], event: .init(stage: "Upper final"),
-            current_map: .init(name: "Ascent", number: 3, scores: ownSecond != detailsOppositeOrder ? [5, 7] : [7, 5]))
-        return TeamWidgetMapper.content(profile: profile, match: match, details: details)
+        var payload: [String: Any] = ["team_id": "2", "name": "Sentinels", "code": "SEN", "rank": 4,
+                                      "region": "Americas", "region_rank": 1, "recent": history]
+        if live {
+            let own: [String: Any] = ["vlr_team_id": "2", "name": "Sentinels", "code": ownTag ?? "", "score": 1]
+            let opponent: [String: Any] = ["vlr_team_id": "1", "name": "FNATIC", "code": "FNC", "score": 1]
+            let maps: [[String: Any]] = [
+                ["number": 1, "name": "Haven", "status": "completed", "scores": ownSecond ? [8, 13] : [13, 8], "picked_by": ownSecond ? 1 : 0],
+                ["number": 2, "name": "Lotus", "status": "completed", "scores": ownSecond ? [13, 9] : [9, 13], "picked_by": ownSecond ? 0 : 1],
+                ["number": 3, "name": "Ascent", "status": "live", "scores": ownSecond ? [5, 7] : [7, 5], "decider": true],
+                ["number": 4, "name": "Split", "status": "upcoming", "scores": [], "decider": true],
+            ]
+            payload["live"] = ["vlr_match_id": "100", "status": "live", "side": ownSecond ? 1 : 0,
+                               "teams": ownSecond ? [opponent, own] : [own, opponent], "maps": maps,
+                               "tournament": "Masters London", "stage": "Upper final", "best_of": 3] as [String: Any]
+        }
+        let response = try JSONDecoder().decode(TeamResponse.self, from: JSONSerialization.data(withJSONObject: payload))
+        return try response.content(for: "2")
     }
 }
 
@@ -588,190 +581,4 @@ final class FavoriteWidgetStoreTests: XCTestCase {
 private actor FetchCounter {
     var count = 0
     func increment() { count += 1 }
-}
-
-// Convert archived ranking and preview fixtures for the rendering tests.
-extension TeamWidgetMapper {
-    static func match(for teamID: String, in matches: [RemoteMatchPreview]) -> RemoteMatchPreview? {
-        matches.filter { ($0.team1.id == teamID || $0.team2.id == teamID)
-            && $0.remoteStatus.widgetStatus != nil }
-            .sorted { left, right in
-                let leftLive = left.remoteStatus == .live
-                let rightLive = right.remoteStatus == .live
-                if leftLive != rightLive { return leftLive }
-                return (date(left.time) ?? .distantFuture) < (date(right.time) ?? .distantFuture)
-            }.first
-    }
-
-    static func content(profile: TeamWidgetRankingResponse, match: RemoteMatchPreview?, details: WidgetMatchDetailsResponse?) -> TeamWidgetContent {
-        var content = content(profile: profile)
-        var form = content.form
-        let history = content.history
-        let state: TeamWidgetState
-        if let match {
-            let ownFirst = match.team1.id == profile.team.id
-            let opponent = ownFirst ? match.team2 : match.team1
-            let own = ownFirst ? match.team1 : match.team2
-            let opponentDetails = details?.teams.first { $0.id == opponent.id }
-            let format = match.series.replacingOccurrences(of: " ", with: "").lowercased()
-            let isFormat = ["bo1", "bo3", "bo5"].contains(format)
-            let seriesFormat = WidgetSeriesMapper.format(details: details, preview: match.series)?.label ?? ""
-            let stage = details?.event?.stage.flatMap { $0.isEmpty ? nil : $0 } ?? (isFormat ? "" : match.series)
-            let opponentTeam: WidgetTeam?
-            if let id = opponent.id, !id.isEmpty,
-               opponent.name.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() != "TBD" {
-                opponentTeam = WidgetTeam(id: id, name: opponent.name, tag: opponentDetails?.tag ?? opponent.tag, logo: opponentDetails?.img ?? opponent.img)
-            } else { opponentTeam = nil }
-            let fixture = TeamWidgetFixture(id: match.id, opponent: opponentTeam,
-                start: date(match.time), event: match.event, stage: stage, format: seriesFormat)
-            if match.remoteStatus == .live {
-                form.append(.live)
-                let score = own.score.flatMap { first in opponent.score.map { WidgetScore(team: first, opponent: $0) } }
-                let seriesOpponent = WidgetTeam(id: opponent.id, name: opponent.name, tag: opponent.tag)
-                state = .live(TeamWidgetLiveSeries(fixture: fixture, score: score,
-                    maps: WidgetSeriesMapper.make(details: details,
-                        participants: .init(left: .team(ownFirst ? profile.team : seriesOpponent),
-                                            right: .team(ownFirst ? seriesOpponent : profile.team)),
-                        perspective: ownFirst ? .left : .right, previewCurrent: match.current_map,
-                        previewFormat: match.series, ownAliases: [own.id, own.name, own.tag].compactMap { $0 }).maps))
-            } else { state = .upcoming(fixture) }
-        } else { state = .idle(history.first) }
-        content.state = state
-        content.form = form
-        return content
-    }
-
-    static func date(_ value: String?) -> Date? {
-        widgetInstant(value)
-    }
-
-}
-
-struct WidgetMatchDetailsResponse: Codable {
-    let veto: [Veto]
-    let data: [Map]
-    let teams: [RemoteMatchPreview.Team]
-    let event: Event?
-    let current_map: RemoteMatchPreview.CurrentMap?
-    var total_maps: Int? = nil
-    var map_count: Int? = nil
-
-    struct Event: Codable { let stage: String? }
-    struct Veto: Codable { let team: String?; let action: String; let map: String }
-    struct Map: Codable {
-        let map: String
-        let live: Bool?
-        let teams: [RemoteMatchPreview.Team]
-    }
-}
-
-extension WidgetMatchDetailsResponse {
-    init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        veto = try values.decodeIfPresent([Veto].self, forKey: .veto) ?? []
-        data = try values.decodeIfPresent([Map].self, forKey: .data) ?? []
-        teams = try values.decodeIfPresent([RemoteMatchPreview.Team].self, forKey: .teams) ?? []
-        event = try values.decodeIfPresent(Event.self, forKey: .event)
-        current_map = try values.decodeIfPresent(RemoteMatchPreview.CurrentMap.self, forKey: .current_map)
-        total_maps = try values.decodeIfPresent(Int.self, forKey: .total_maps)
-        map_count = try values.decodeIfPresent(Int.self, forKey: .map_count)
-    }
-}
-
-extension WidgetMatchDetailsResponse.Veto {
-    init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        team = try values.decodeIfPresent(String.self, forKey: .team)
-        action = try values.decodeIfPresent(String.self, forKey: .action) ?? "unknown"
-        map = try values.decodeIfPresent(String.self, forKey: .map) ?? ""
-    }
-}
-
-extension WidgetMatchDetailsResponse.Map {
-    init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        map = try values.decodeIfPresent(String.self, forKey: .map) ?? ""
-        live = try values.decodeIfPresent(Bool.self, forKey: .live)
-        teams = try values.decodeIfPresent([RemoteMatchPreview.Team].self, forKey: .teams) ?? []
-    }
-}
-
-
-struct WidgetSeriesEnrichment: Codable, Equatable, Sendable {
-    let format: WidgetSeriesFormat?
-    let maps: [WidgetMap]
-}
-
-enum WidgetSeriesMapper {
-    static func format(details: WidgetMatchDetailsResponse?, preview: String?) -> WidgetSeriesFormat? {
-        if let count = details?.total_maps ?? details?.map_count, let format = WidgetSeriesFormat(rawValue: count) {
-            return format
-        }
-        let text = preview?.replacingOccurrences(of: " ", with: "").lowercased() ?? ""
-        guard text.hasPrefix("bo"), let count = Int(text.dropFirst(2)) else { return nil }
-        return WidgetSeriesFormat(rawValue: count)
-    }
-
-    static func make(details: WidgetMatchDetailsResponse?, participants: WidgetMatchPair,
-                     perspective: WidgetSide, previewCurrent: RemoteMatchPreview.CurrentMap? = nil,
-                     previewFormat: String? = nil, ownAliases: [String] = []) -> WidgetSeriesEnrichment {
-        .init(format: format(details: details, preview: previewFormat),
-              maps: maps(details: details, participants: participants, perspective: perspective, previewCurrent: previewCurrent, ownAliases: ownAliases))
-    }
-
-    private static func maps(details: WidgetMatchDetailsResponse?, participants: WidgetMatchPair,
-                             perspective: WidgetSide, previewCurrent: RemoteMatchPreview.CurrentMap?, ownAliases: [String]) -> [WidgetMap] {
-        let ownFirst = perspective == .left
-        let team = (ownFirst ? participants.left : participants.right).team ?? WidgetTeam(id: nil, name: "TBD")
-        let opponent = (ownFirst ? participants.right : participants.left).team
-
-        guard let details else { return [] }
-        let veto = details.veto.filter { ["pick", "remains"].contains($0.action.lowercased()) }
-        func key(_ value: String) -> String { value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-        func index(in values: [RemoteMatchPreview.Team], fallback: Int) -> Int {
-            if let id = team.id, !id.isEmpty, let index = values.firstIndex(where: { $0.id == id }) { return index }
-            return values.firstIndex { key($0.name) == key(team.name) } ?? fallback
-        }
-        var names: [String] = []
-        for name in details.data.map(\.map) + veto.map(\.map) {
-            guard !key(name).isEmpty, key(name) != "all", !names.contains(where: { key($0) == key(name) }) else { continue }
-            names.append(name.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-        let current = details.current_map ?? previewCurrent
-        let previewIndex = ownFirst ? 0 : 1
-        let currentTeamIndex = details.current_map == nil ? previewIndex : index(in: details.teams, fallback: previewIndex)
-        if let current, !key(current.name).isEmpty, !names.contains(where: { key($0) == key(current.name) }) {
-            names.append(current.name.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-        return names.map { name in
-            let map = details.data.first { key($0.map) == key(name) }
-            let pick = veto.first { key($0.map) == key(name) }
-            let choice: WidgetMapPick
-            if let pick, pick.action.lowercased() == "pick", let picker = pick.team {
-                let ownNames = [team.id, team.name, team.tag].compactMap { $0 } + ownAliases
-                let isOwn = ownNames.contains { !$0.isEmpty && $0.caseInsensitiveCompare(picker) == .orderedSame }
-                choice = isOwn ? .team(team.tag ?? team.name) : .opponent(opponent?.tag ?? picker)
-            } else { choice = .decider }
-            let orderedTeams = map?.teams ?? []
-            let ownIndex = index(in: orderedTeams, fallback: previewIndex)
-            let otherIndex = ownIndex == 0 ? 1 : 0
-            var scores: WidgetScore?
-            if orderedTeams.indices.contains(ownIndex), orderedTeams.indices.contains(otherIndex),
-               let first = orderedTeams[ownIndex].score, let second = orderedTeams[otherIndex].score {
-                scores = WidgetScore(team: first, opponent: second)
-            }
-            let isCurrent = current.map { key($0.name) == key(name) } ?? false
-            let live = map?.live == true || (isCurrent && map?.live != false)
-            if live, let raw = current?.scores, raw.count == 2, (0...1).contains(currentTeamIndex),
-               let first = raw[currentTeamIndex], let second = raw[1 - currentTeamIndex] {
-                scores = WidgetScore(team: first, opponent: second)
-            }
-            let status: WidgetMapStatus
-            if live { status = .live }
-            else if let scores, scores.team != scores.opponent, max(scores.team, scores.opponent) >= 13 {
-                status = scores.team > scores.opponent ? .won : .lost
-            } else { status = .next }
-            return WidgetMap(name: name, pick: choice, status: status, score: status == .next ? nil : scores)
-        }
-    }
 }

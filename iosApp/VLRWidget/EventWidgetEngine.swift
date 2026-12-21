@@ -1,61 +1,6 @@
 import Foundation
 
 enum EventWidgetDates {
-    private static let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
-
-    static func parse(_ text: String, matchDays: [WidgetDay], reference: Date) -> EventDateBounds {
-        let normalized = text.replacingOccurrences(of: "–", with: "-").replacingOccurrences(of: "—", with: "-")
-        let parts = normalized.split(separator: "-", omittingEmptySubsequences: false).map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
-        let fallback = EventDateBounds(start: matchDays.min(), endInclusive: matchDays.max())
-        guard parts.count == 2 else { return fallback }
-        func bound(_ value: String, month: Int?) -> (month: Int, day: Int, year: Int?)? {
-            let tokens = value.replacingOccurrences(of: ",", with: " ").split(whereSeparator: { $0.isWhitespace }).map(String.init)
-            guard !tokens.isEmpty, tokens.count <= 3 else { return nil }
-            let hasMonth = months.contains(String(tokens[0].prefix(3)).lowercased())
-            let resolvedMonth = hasMonth ? months.firstIndex(of: String(tokens[0].prefix(3)).lowercased()).map { $0 + 1 } : month
-            let dayIndex = hasMonth ? 1 : 0
-            guard let resolvedMonth, tokens.indices.contains(dayIndex), let day = Int(tokens[dayIndex]),
-                  tokens.count <= dayIndex + 2 else { return nil }
-            var year: Int?
-            if tokens.count == dayIndex + 2 {
-                let token = tokens[dayIndex + 1]
-                guard token.count == 4, let parsed = Int(token), parsed > 0 else { return nil }
-                year = parsed
-            }
-            return (resolvedMonth, day, year)
-        }
-        guard let left = bound(parts[0], month: nil) else { return fallback }
-        let right = bound(parts[1], month: left.month)
-        guard right != nil || parts[1].caseInsensitiveCompare("TBD") == .orderedSame else { return fallback }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let anchor = matchDays.min()?.year ?? calendar.component(.year, from: reference)
-        let startYear = left.year ?? right?.year.map { $0 - (left.month > (right?.month ?? left.month) ? 1 : 0) } ?? anchor
-        guard let start = WidgetDay(year: startYear, month: left.month, day: left.day) else { return fallback }
-        var end: WidgetDay?
-        if let right {
-            let year = right.year ?? (startYear + (right.month < left.month ? 1 : 0))
-            guard let parsed = WidgetDay(year: year, month: right.month, day: right.day), parsed >= start else { return fallback }
-            end = parsed
-        } else { end = matchDays.max() }
-        guard end == nil || end! >= start else { return EventDateBounds(start: start, endInclusive: nil) }
-        return EventDateBounds(start: start, endInclusive: end)
-    }
-
-    static func matchStart(date: String, time: String) -> Date? {
-        let time = time.trimmingCharacters(in: .whitespacesAndNewlines)
-        if time.contains("T") {
-            guard WidgetDay(String(time.prefix(10))) != nil else { return nil }
-            return widgetInstant(time)
-        }
-        guard WidgetDay(date) != nil else { return nil }
-        let parts = time.split(separator: ":", omittingEmptySubsequences: false)
-        guard (2...3).contains(parts.count), parts.allSatisfy({ $0.count == 2 && Int($0) != nil }),
-              let hour = Int(parts[0]), hour < 24, let minute = Int(parts[1]), minute < 60,
-              parts.count == 2 || Int(parts[2])! < 60 else { return nil }
-        return widgetInstant(date + "T" + time + (parts.count == 2 ? ":00Z" : "Z"))
-    }
-
     static func progress(_ bounds: EventDateBounds, phase: EventPhase, at date: Date, timeZone: TimeZone) -> EventWidgetProgress {
         if phase == .finished { return .complete }
         guard phase == .inProgress, let first = bounds.start, let last = bounds.endInclusive, last >= first else { return .empty }

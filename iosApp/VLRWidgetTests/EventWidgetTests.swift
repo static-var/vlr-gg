@@ -17,7 +17,8 @@ final class EventWidgetTests: XCTestCase {
     func data(_ id: String, edit: ((inout [String: Any]) -> Void)? = nil) throws -> EventWidgetData {
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: fixtureBytes("event-" + id)) as? [String: Any])
         edit?(&json)
-        return try EventWidgetMapper.decode(JSONSerialization.data(withJSONObject: json), expectedEventID: id, at: now)
+        let response = try JSONDecoder().decode(EventResponse.self, from: JSONSerialization.data(withJSONObject: json))
+        return try response.data(for: id, favorites: [], at: now, timeZone: zone)
     }
 
     func source(_ id: String, hidden: Bool = false, teams: [String] = []) -> UpcomingMatchesSnapshot {
@@ -57,10 +58,10 @@ final class EventWidgetTests: XCTestCase {
         guard case .visible(.finished(.champion(_, let result), _)) = try content(plan(mismatched)).body else { return XCTFail() }
         XCTAssertNil(result)
         let unknownTime = try data("2766") { json in
-            var matches = json["matches"] as! [[String: Any]]
-            let index = matches.firstIndex { $0["id"] as? String == "753455" }!
-            matches[index]["time"] = ""
-            json["matches"] = matches
+            var matches = json["recent"] as! [[String: Any]]
+            let index = matches.firstIndex { $0["vlr_match_id"] as? String == "753455" }!
+            matches[index]["start_time"] = nil
+            json["recent"] = matches
         }
         XCTAssertEqual(unknownTime.matches.sorted(by: EventWidgetEngine.chronological).prefix(3).map(\.fixture.id),
                        ["753454", "753455", "753460"])
@@ -115,30 +116,11 @@ final class EventWidgetTests: XCTestCase {
     }
 
     func testDateBoundsStrictDaysUTCStartsAndFloatingLabels() throws {
-        let cases = [
-            ("Sep 24 – Oct 18, 2026", "2026-09-24", "2026-10-18"),
-            ("Dec 11–14, 2026", "2026-12-11", "2026-12-14"),
-            ("Sep 12 – TBD", "2026-09-12", nil), ("Nov 1 – TBD", "2026-11-01", nil),
-            ("Feb 20 – Mar 3, 2027", "2027-02-20", "2027-03-03"),
-            ("Dec 28 – Jan 4, 2027", "2026-12-28", "2027-01-04"),
-            ("Oct 1 - Oct 4, 2026", "2026-10-01", "2026-10-04"),
-            ("Feb 29 - Mar 1, 2028", "2028-02-29", "2028-03-01"),
-        ]
-        for (text, start, end) in cases {
-            let bounds = EventWidgetDates.parse(text, matchDays: [], reference: now)
-            XCTAssertEqual(bounds, EventDateBounds(start: WidgetDay(start), endInclusive: end.flatMap(WidgetDay.init)), text)
-        }
-        for text in ["Feb 29 - Mar 1, 2027", "Oct 30 - Oct 1, 2026", "Feb 31 - Mar 2, 2026", "Oct 1 - Oct 2, 26", "bad"] {
-            XCTAssertEqual(EventWidgetDates.parse(text, matchDays: [], reference: now), .init(start: nil, endInclusive: nil), text)
-        }
-        XCTAssertEqual(EventWidgetDates.parse("bad", matchDays: [WidgetDay("2027-02-20")!, WidgetDay("2027-03-03")!], reference: now),
-                       .init(start: WidgetDay("2027-02-20"), endInclusive: WidgetDay("2027-03-03")))
-        let instant = widgetInstant("2026-10-18T06:00:00Z")
-        XCTAssertEqual(EventWidgetDates.matchStart(date: "2026-10-18", time: "06:00"), instant)
-        XCTAssertEqual(EventWidgetDates.matchStart(date: "2026-10-18", time: "06:00:00"), instant)
-        XCTAssertEqual(EventWidgetDates.matchStart(date: "", time: "2026-10-18T06:00:00.125Z"), instant?.addingTimeInterval(0.125))
-        for time in ["", "TBD", "25:00", "06:70", "6:00"] { XCTAssertNil(EventWidgetDates.matchStart(date: "2026-10-18", time: time)) }
-        XCTAssertNil(EventWidgetDates.matchStart(date: "2026-02-30", time: "06:00"))
+        let event = try data("2766")
+        XCTAssertEqual(event.event.dates, EventDateBounds(start: WidgetDay("2026-09-24"), endInclusive: WidgetDay("2026-10-18")))
+        let final = try XCTUnwrap(event.matches.first { $0.fixture.id == "754737" })
+        XCTAssertEqual(final.fixture.start, widgetInstant("2026-10-18T06:00:00Z"))
+        XCTAssertNil(WidgetDay("2026-02-30"))
         XCTAssertNil(WidgetDay("26-10-18"))
         for name in ["America/Los_Angeles", "Asia/Kolkata"] {
             XCTAssertEqual(widgetDate(WidgetDay("2026-10-18"), locale: locale, timeZone: TimeZone(identifier: name)!), "Oct 18")
@@ -175,16 +157,25 @@ final class EventWidgetTests: XCTestCase {
         XCTAssertNil(sentinels?.id)
         XCTAssertNotNil(sentinels?.logo)
         XCTAssertEqual(event.matches.flatMap { $0.fixture.participants.teams }.first { $0.name == "LOUD" }?.id, "6961")
-        let json = #"{"id":"test","title":"Title","teams":[{"id":"1","name":"A"},{"id":"2","name":" a "}],"prizes":[{"position":"1st","team":{"id":"3","name":"B","img":"b"}}],"matches":[{"id":"m","status":"live","teams":[{"name":"A","score":-1},{"name":"B","score":2}]},{"id":"m","teams":[]},{"id":"other","status":"tbd","teams":[{"name":""},{"name":"Stranger"}]},{"id":"blank","teams":[{},{},{}]},{"teams":[]}]}"#
-        let normalized = try EventWidgetMapper.decode(Data(json.utf8), expectedEventID: "test", at: now)
+        let json = """
+        {"event_id":"1","name":"Title","status":"ongoing","stage":"Groups","live":[
+            {"vlr_match_id":"22","status":"live","stage":"TBD","teams":[{"name":"A","score":-1},{"vlr_team_id":"3","name":"B","score":2}]},
+            {"vlr_match_id":"22","status":"live","teams":[{},{}]}],
+         "upcoming":[{"status":"tbd","teams":[{"name":""},{"name":"Stranger","img":"-","code":"TBD"}]},
+                     {"status":"tbd","teams":[{},{},{}]}]}
+        """
+        let response = try JSONDecoder().decode(EventResponse.self, from: Data(json.utf8))
+        let normalized = try response.data(for: "1", favorites: [], at: now, timeZone: zone)
+        XCTAssertEqual(normalized.matches.first?.fixture.stage, "Groups")
         XCTAssertEqual(normalized.matches.count, 2)
         XCTAssertNil(normalized.matches[0].fixture.participants.left.team?.id)
         XCTAssertEqual(normalized.matches[0].fixture.participants.right.team?.id, "3")
         XCTAssertEqual(normalized.matches[0].phase, .live(nil))
         XCTAssertEqual(normalized.matches[1].fixture.participants.left, .undecided)
         XCTAssertEqual(normalized.matches[1].fixture.participants.right, .team(.init(id: nil, name: "Stranger")))
-        XCTAssertThrowsError(try EventWidgetMapper.decode(Data(json.utf8), expectedEventID: "wrong", at: now))
-        let minimal = try EventWidgetMapper.decode(Data(#"{"id":"test","title":"Title","matches":null,"prize":3}"#.utf8), expectedEventID: "test", at: now)
+        XCTAssertThrowsError(try response.data(for: "wrong", favorites: [], at: now, timeZone: zone))
+        let empty = try JSONDecoder().decode(EventResponse.self, from: Data(#"{"event_id":"1","name":"Title","status":"unknown"}"#.utf8))
+        let minimal = try empty.data(for: "1", favorites: [], at: now, timeZone: zone)
         XCTAssertEqual(minimal.matches, [])
         XCTAssertNil(minimal.event.prizePool)
     }
@@ -328,27 +319,19 @@ final class EventWidgetTests: XCTestCase {
         guard case .visible(.scheduled(_, .matches)) = try content(plan(ambiguous)).body else { return XCTFail() }
     }
 
-    func testSharedDetailsUseBo5AndOrientMapsByIdentity() throws {
-        let event = try data("2766")
-        let details = try JSONDecoder().decode(WidgetMatchDetailsResponse.self, from: fixtureBytes("match-754737"))
-        let enriched = EventWidgetMapper.enrich(event, matchID: "754737", details: details)
-        XCTAssertEqual(enriched.matches.first { $0.fixture.id == "754737" }?.fixture.format, .bo5)
-        XCTAssertEqual(enriched.detail?.maps.prefix(4).map(\.score?.text), ["13–11", "8–13", "13–5", "13–10"])
-        XCTAssertEqual(enriched.detail?.maps.prefix(4).map(\.status), [.won, .lost, .won, .won])
-        let reversed = WidgetMatchDetailsResponse(veto: details.veto, data: details.data, teams: details.teams.reversed(), event: details.event,
-            current_map: details.current_map, total_maps: details.total_maps, map_count: details.map_count)
-        XCTAssertEqual(EventWidgetMapper.enrich(event, matchID: "754737", details: reversed).detail, enriched.detail)
-    }
-
-    func testSharedMapNamesAreUniqueAndIDsWinOverConflictingNames() throws {
-        let json = #"{"total_maps":5,"teams":[{"id":"wrong","name":"Alpha"},{"id":"a","name":"Alpha"}],"data":[{"map":" Split ","teams":[{"id":"wrong","name":"Alpha","score":5},{"id":"a","name":"Alpha","score":13}]}],"veto":[{"action":"remains","map":"split"}],"current_map":{"name":"SPLIT","scores":[5,7]}}"#
-        let details = try JSONDecoder().decode(WidgetMatchDetailsResponse.self, from: Data(json.utf8))
-        let pair = WidgetMatchPair(left: .team(.init(id: "a", name: "Alpha")), right: .team(.init(id: "b", name: "Beta")))
-        let series = WidgetSeriesMapper.make(details: details, participants: pair, perspective: .left)
-        XCTAssertEqual(series.maps.count, 1)
-        XCTAssertEqual(series.maps[0].name, "Split")
-        XCTAssertEqual(series.maps[0].score?.text, "7–5")
-        XCTAssertEqual(series.maps[0].status, .live)
+    func testLiveEventKeepsMapOrderAndLeftSideScores() throws {
+        let json = """
+        {"event_id":"1","name":"Masters","status":"ongoing","live":[
+          {"vlr_match_id":"754737","status":"live","best_of":5,"teams":[{"name":"LOUD"},{"name":"Team Vitality"}],
+           "maps":[{"number":2,"name":"Bind","scores":[8,13],"status":"completed","winner":1},
+                   {"number":1,"name":"Ascent","scores":[13,11],"status":"completed","winner":0},
+                   {"number":3,"name":"Split","scores":[7,5],"status":"live"}]}]}
+        """
+        let response = try JSONDecoder().decode(EventResponse.self, from: Data(json.utf8))
+        let event = try response.data(for: "1", favorites: [], at: now, timeZone: zone)
+        XCTAssertEqual(event.matches.first?.fixture.format, .bo5)
+        XCTAssertEqual(event.detail?.maps.map(\.score?.text), ["13–11", "8–13", "7–5"])
+        XCTAssertEqual(event.detail?.maps.map(\.status), [.won, .lost, .live])
     }
 
     func testRefreshUsesOneEventRequestWithFavoriteTeamsAndInlineMaps() async throws {
@@ -662,224 +645,5 @@ final class EventWidgetIntentTests: XCTestCase {
         let removed = FavoriteEventQuery(loadEvents: { [] })
         let none = try await removed.entities(for: ["2"])
         XCTAssertEqual(none.map(\.id), [])
-    }
-}
-
-// Decode archived event fixtures for the timeline and rendering tests.
-private struct EventResponse: Decodable {
-    let id: String
-    let title: String
-    let dates: String
-    let prize: String?
-    let location: String
-    let status: String
-    let img: String?
-    let teams: [Team]
-    let matches: [Match]
-    let standings: [Standing]
-    let prizes: [Prize]
-
-    enum CodingKeys: String, CodingKey { case id, title, dates, prize, location, status, img, teams, matches, standings, prizes }
-    init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        id = try values.decode(String.self, forKey: .id)
-        title = try values.decode(String.self, forKey: .title)
-        dates = values.optional(String.self, .dates) ?? ""
-        prize = values.optional(String.self, .prize)
-        location = values.optional(String.self, .location) ?? ""
-        status = values.optional(String.self, .status) ?? ""
-        img = values.optional(String.self, .img)
-        teams = values.optional([Team].self, .teams) ?? []
-        matches = values.optional([Match].self, .matches) ?? []
-        standings = values.optional([Standing].self, .standings) ?? []
-        prizes = values.optional([Prize].self, .prizes) ?? []
-    }
-
-    struct Team: Decodable {
-        let id: String?
-        let name: String
-        let img: String?
-        enum CodingKeys: String, CodingKey { case id, name, img }
-        init(from decoder: Decoder) throws {
-            let values = try decoder.container(keyedBy: CodingKeys.self)
-            id = values.optional(String.self, .id)
-            name = values.optional(String.self, .name) ?? ""
-            img = values.optional(String.self, .img)
-        }
-    }
-    struct Match: Decodable {
-        let id: String
-        let date: String
-        let time: String
-        let status: String
-        let teams: [Participant]
-        let round: String
-        let stage: String
-        enum CodingKeys: String, CodingKey { case id, date, time, status, teams, round, stage }
-        init(from decoder: Decoder) throws {
-            let values = try decoder.container(keyedBy: CodingKeys.self)
-            id = values.optional(String.self, .id) ?? ""
-            date = values.optional(String.self, .date) ?? ""
-            time = values.optional(String.self, .time) ?? ""
-            status = values.optional(String.self, .status) ?? ""
-            teams = values.optional([Participant].self, .teams) ?? []
-            round = values.optional(String.self, .round) ?? ""
-            stage = values.optional(String.self, .stage) ?? ""
-        }
-    }
-    struct Participant: Decodable {
-        let name: String
-        let score: Int?
-        enum CodingKeys: String, CodingKey { case name, score }
-        init(from decoder: Decoder) throws {
-            let values = try decoder.container(keyedBy: CodingKeys.self)
-            name = values.optional(String.self, .name) ?? ""
-            score = values.optional(Int.self, .score)
-        }
-    }
-    struct Standing: Decodable {
-        let logo: String?
-        let team: String
-        let wins: Int?
-        let losses: Int?
-        let ties: Int?
-        let map_difference: Int?
-        let group: String?
-        enum CodingKeys: String, CodingKey { case logo, team, wins, losses, ties, map_difference, group }
-        init(from decoder: Decoder) throws {
-            let values = try decoder.container(keyedBy: CodingKeys.self)
-            logo = values.optional(String.self, .logo)
-            team = values.optional(String.self, .team) ?? ""
-            wins = values.optional(Int.self, .wins)
-            losses = values.optional(Int.self, .losses)
-            ties = values.optional(Int.self, .ties)
-            map_difference = values.optional(Int.self, .map_difference)
-            group = values.optional(String.self, .group)
-        }
-    }
-    struct Prize: Decodable {
-        let position: String
-        let prize: String
-        let team: Team?
-        enum CodingKeys: String, CodingKey { case position, prize, team }
-        init(from decoder: Decoder) throws {
-            let values = try decoder.container(keyedBy: CodingKeys.self)
-            position = values.optional(String.self, .position) ?? ""
-            prize = values.optional(String.self, .prize) ?? ""
-            team = values.optional(Team.self, .team)
-        }
-    }
-}
-
-private extension KeyedDecodingContainer {
-    func optional<Value: Decodable>(_ type: Value.Type, _ key: Key) -> Value? {
-        try? decodeIfPresent(type, forKey: key)
-    }
-}
-
-enum EventWidgetMapper {
-    private static func clean(_ value: String?) -> String? {
-        guard let value else { return nil }
-        let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty || text == "-" || text.caseInsensitiveCompare("TBD") == .orderedSame ? nil : text
-    }
-
-    private static func nameKey(_ value: String) -> String {
-        value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(with: Locale(identifier: "en_US_POSIX"))
-    }
-
-    static func decode(_ bytes: Data, expectedEventID: String, at date: Date) throws -> EventWidgetData {
-        try normalize(JSONDecoder().decode(EventResponse.self, from: bytes), expectedEventID: expectedEventID, at: date)
-    }
-
-    fileprivate static func normalize(_ response: EventResponse, expectedEventID: String, at date: Date) throws -> EventWidgetData {
-        guard clean(response.id) == expectedEventID, let title = clean(response.title) else { throw WidgetRefreshError.invalidResponse }
-        var roster: [String: WidgetTeam] = [:]
-        var conflicts = Set<String>()
-        for tier in [response.teams, response.prizes.compactMap(\.team)] {
-            let grouped = Dictionary(grouping: tier.filter { clean($0.name) != nil }, by: { nameKey($0.name) })
-            for (key, values) in grouped where roster[key] == nil {
-                let ids = Set(values.compactMap { clean($0.id) })
-                if ids.count > 1 { conflicts.insert(key) }
-                let first = values[0]
-                roster[key] = .init(id: ids.count == 1 ? ids.first : nil, name: clean(first.name)!,
-                                   logo: ids.count > 1 ? nil : values.compactMap { clean($0.img) }.first)
-            }
-        }
-        for row in response.standings {
-            guard let name = clean(row.team) else { continue }
-            let key = nameKey(name)
-            if conflicts.contains(key) { continue }
-            if var team = roster[key] { team.logo = team.logo ?? clean(row.logo); roster[key] = team }
-            else { roster[key] = .init(id: nil, name: name, logo: clean(row.logo)) }
-        }
-        func slot(_ name: String) -> WidgetParticipant {
-            guard let name = clean(name) else { return .undecided }
-            return .team(roster[nameKey(name)] ?? .init(id: nil, name: name))
-        }
-        var seen = Set<String>()
-        let matches = response.matches.compactMap { match -> EventWidgetMatch? in
-            guard let id = clean(match.id), seen.insert(id).inserted, match.teams.count <= 2 else { return nil }
-            let score: WidgetScore?
-            if match.teams.count == 2, let first = match.teams[0].score, let second = match.teams[1].score, first >= 0, second >= 0 {
-                score = .init(team: first, opponent: second)
-            } else { score = nil }
-            let phase: EventMatchPhase
-            switch match.status.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) {
-            case "completed", "final": phase = .completed(score)
-            case "live", "ongoing": phase = .live(score)
-            case "upcoming", "tbd": phase = .upcoming
-            default: phase = .unknown
-            }
-            let fixture = EventWidgetFixture(id: id,
-                participants: .init(left: match.teams.first.map { slot($0.name) } ?? .undecided,
-                                    right: match.teams.dropFirst().first.map { slot($0.name) } ?? .undecided),
-                start: EventWidgetDates.matchStart(date: match.date, time: match.time), day: WidgetDay(match.date),
-                round: match.round, stage: match.stage, format: nil)
-            return .init(fixture: fixture, phase: phase)
-        }
-        var groups: [EventWidgetGroup] = []
-        for row in response.standings {
-            guard let group = clean(row.group), let wins = row.wins, let losses = row.losses,
-                  wins >= 0, losses >= 0, (row.ties ?? 0) >= 0, let difference = row.map_difference,
-                  case .team(let team) = slot(row.team) else { continue }
-            let standing = EventWidgetStanding(team: team, wins: wins, losses: losses, ties: row.ties ?? 0, mapDifference: difference)
-            if let index = groups.firstIndex(where: { nameKey($0.name) == nameKey(group) }) {
-                let existing = groups[index]
-                groups[index] = .init(name: existing.name, standings: existing.standings + [standing])
-            } else { groups.append(.init(name: group, standings: [standing])) }
-        }
-        let prizes = response.prizes.compactMap { prize -> EventWidgetPrize? in
-            guard let raw = prize.team, let name = clean(raw.name) else { return nil }
-            let known = roster[nameKey(name)]
-            let team = WidgetTeam(id: clean(raw.id) ?? known?.id, name: name, logo: clean(raw.img) ?? known?.logo)
-            return .init(position: prize.position, amount: clean(prize.prize) ?? "", team: team)
-        }
-        let status: EventReportedStatus
-        switch response.status.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) {
-        case "completed", "final": status = .completed
-        case "live", "ongoing": status = .ongoing
-        case "paused": status = .paused
-        case "upcoming", "tbd": status = .upcoming
-        default: status = .unknown
-        }
-        let event = EventWidgetMetadata(id: expectedEventID, title: title, logo: clean(response.img), location: response.location,
-            prizePool: clean(response.prize), dates: EventWidgetDates.parse(response.dates, matchDays: matches.compactMap(\.fixture.day), reference: date), reportedStatus: status)
-        return .init(event: event, matches: matches, groups: groups, prizes: prizes, detail: nil)
-    }
-
-    static func enrich(_ data: EventWidgetData, matchID: String, details: WidgetMatchDetailsResponse) -> EventWidgetData {
-        guard let match = data.matches.first(where: { $0.fixture.id == matchID }) else { return data }
-        func enrich(_ slot: WidgetParticipant) -> WidgetParticipant {
-            guard case .team(var team) = slot else { return slot }
-            let identity = team.id.flatMap { id in id.isEmpty ? nil : details.teams.first { $0.id == id } }
-            let detail = identity ?? details.teams.first { nameKey($0.name) == nameKey(team.name) }
-            team.logo = team.logo ?? clean(detail?.img)
-            team.tag = team.tag ?? clean(detail?.tag)
-            return .team(team)
-        }
-        let pair = WidgetMatchPair(left: enrich(match.fixture.participants.left), right: enrich(match.fixture.participants.right))
-        let series = WidgetSeriesMapper.make(details: details, participants: pair, perspective: .left)
-        return data.adding(.init(matchID: matchID, maps: series.maps), participants: pair, format: series.format)
     }
 }

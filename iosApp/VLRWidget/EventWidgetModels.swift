@@ -65,17 +65,7 @@ struct EventWidgetData: Codable, Equatable, Sendable {
     let matches: [EventWidgetMatch]
     let groups: [EventWidgetGroup]
     let prizes: [EventWidgetPrize]
-    let detail: EventWidgetMatchDetail?
-    func adding(_ detail: EventWidgetMatchDetail, participants: WidgetMatchPair, format: WidgetSeriesFormat?) -> Self {
-        let updated = matches.map { match in
-            guard match.fixture.id == detail.matchID else { return match }
-            let old = match.fixture
-            let fixture = EventWidgetFixture(id: old.id, participants: participants, start: old.start, day: old.day,
-                round: old.round, stage: old.stage, format: format)
-            return EventWidgetMatch(fixture: fixture, phase: match.phase)
-        }
-        return Self(event: event, matches: updated, groups: groups, prizes: prizes, detail: detail)
-    }
+    var detail: EventWidgetMatchDetail?
 }
 
 
