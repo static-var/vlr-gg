@@ -1,5 +1,9 @@
 import Foundation
 
+func favoriteMatchURL(_ fixtureID: String, fallback: URL) -> URL {
+    validWidgetID(fixtureID) ? VLRWidgetContract.matchURL(id: fixtureID) : fallback
+}
+
 struct WidgetTeam: Codable, Equatable, Sendable {
     let id: String?
     let name: String

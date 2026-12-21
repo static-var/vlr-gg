@@ -151,7 +151,7 @@ struct TeamWidgetContent: Codable, Equatable, Sendable {
         case .idle(let last): matchID = last?.id
         case .idleHidden(let last): matchID = last.id
         }
-        return matchID.map { VLRWidgetContract.matchURL(id: $0) } ?? widgetURL
+        return matchID.map { favoriteMatchURL($0, fallback: widgetURL) } ?? widgetURL
     }
 
     var fixture: TeamWidgetFixture? {

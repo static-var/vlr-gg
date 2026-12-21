@@ -241,7 +241,7 @@ struct TeamWidgetView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: historyLabel(content)).font(.system(size: 12)).foregroundStyle(palette.secondary).padding(.bottom, 2)
                 ForEach(Array(content.historyRows.enumerated()), id: \.offset) { index, result in
-                    historyRow(result).widgetLink(to: VLRWidgetContract.matchURL(id: result.id)).overlay(alignment: .top) {
+                    historyRow(result).widgetLink(to: favoriteMatchURL(result.id, fallback: content.widgetURL)).overlay(alignment: .top) {
                         if index > 0 { Rectangle().fill(palette.border.opacity(0.35)).frame(height: 0.5) }
                     }
                 }

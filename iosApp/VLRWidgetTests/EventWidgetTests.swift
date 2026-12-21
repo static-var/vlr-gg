@@ -354,9 +354,11 @@ final class EventWidgetTests: XCTestCase {
     func testRefreshUsesOneEventRequestWithFavoriteTeamsAndInlineMaps() async throws {
         let bytes = Data("""
         {"event_id":"3122","name":"Masters","status":"ongoing","live":[
-            {"vlr_match_id":"777919","status":"live","best_of":3,
+            {"id":"bracket","vlr_match_id":"777919","status":"live","best_of":3,
              "teams":[{"name":"A","vlr_team_id":"1","score":1},{"name":"B","score":0}],
              "maps":[{"number":1,"name":"Bind","status":"completed","scores":[13,9],"winner":0}]}],
+         "upcoming":[{"id":"123","vlr_match_id":"bad","status":"upcoming","teams":[{},{}]},
+                     {"status":"tbd","teams":[{},{}]},{"status":"tbd","teams":[{},{}]}],
          "groups":[{"name":"A","rows":[{"rank":1,"team":{"name":"A"},"wins":2,"losses":1,"map_difference":1}]}],
          "placements":[{"place":1,"place_to":1,"team":{"name":"A"}}]}
         """.utf8)
@@ -367,7 +369,12 @@ final class EventWidgetTests: XCTestCase {
         let store = FavoriteWidgetStore<EventWidgetData>(namespace: .event, directory: nil, now: { self.now })
         let service = EventWidgetRefreshService(api: api, store: store)
         let fetched = await service.refresh(eventID: "3122", source: source("3122", teams: ["2", "1", "1", "invalid"]), at: now, timeZone: zone)
-        XCTAssertEqual(fetched?.value.matches.count, 1)
+        let matches = try XCTUnwrap(fetched?.value.matches)
+        XCTAssertEqual(Set(matches.map(\.fixture.id)).count, 4)
+        let eventURL = VLRWidgetContract.detailsURL(kind: "event", id: "3122")
+        for match in matches.dropFirst() {
+            XCTAssertEqual(favoriteMatchURL(match.fixture.id, fallback: eventURL), eventURL)
+        }
         XCTAssertEqual(fetched?.value.detail?.matchID, "777919")
         XCTAssertEqual(fetched?.value.detail?.maps.first?.status, .won)
         XCTAssertEqual(fetched?.value.groups.first?.standings.first?.wins, 2)
@@ -413,7 +420,7 @@ extension EventWidgetTests {
             .init(id: id, participants: pair ?? final.fixture.participants, start: offset.map { now.addingTimeInterval($0) },
                   day: WidgetDay("2026-10-20"), round: round, stage: "Playoffs", format: format)
         }
-        let next = fixture("next", 21_600, round: "Lower Final")
+        let next = fixture("2", 21_600, round: "Lower Final")
         let later = [fixture("row-1", 32_400, round: "Lower Round 3"), fixture("row-2", 86_400, round: "Lower Final", pair: .init(left: .undecided, right: pair.right)),
                      fixture("row-3", 172_800, pair: .init(left: .undecided, right: .undecided))]
         let upcoming = EventMatchList(heading: .upNext, rows: later.map { .init(fixture: $0, phase: .upcoming) })
@@ -449,9 +456,9 @@ extension EventWidgetTests {
                     score: live ? .init(team: 6, opponent: 4) : completed ? .init(team: won ? 13 : 9, opponent: won ? 9 : 13) : nil)
             }
         }
-        let grand = fixture("live", -3_600)
+        let grand = fixture("3", -3_600)
         let live = EventLiveHero(fixture: grand, score: .init(team: 2, opponent: 1), maps: Array(maps(2).prefix(3)), otherLiveCount: 0)
-        let lastFixture = fixture("last", -3_600, round: "Lower Round 3")
+        let lastFixture = fixture("4", -3_600, round: "Lower Round 3")
         let victory = try XCTUnwrap(EventWidgetVictory(match: .init(fixture: lastFixture, phase: .completed(.init(team: 1, opponent: 2)))))
         let between = EventBetweenHero(last: victory, next: fixture("tomorrow", 86_400))
         let finished = try content(plan(champions))
@@ -460,7 +467,7 @@ extension EventWidgetTests {
         var cases: [RenderCase] = [
             RenderCase(name: "gallery-sample", content: .content(EventWidgetEngine.sample(at: now)), value: "2:14\u{202F}PM",
                 lead: "First match", day: "Today"),
-            visible("01-first-match", .scheduled(.first(fixture("first", 172_800, round: "Upper Round 1")), .matches(upcoming)), "12:00\u{202F}PM",
+            visible("01-first-match", .scheduled(.first(fixture("1", 172_800, round: "Upper Round 1")), .matches(upcoming)), "12:00\u{202F}PM",
                 lead: "First match", day: "Thu, Oct 22", context: "LOUD vs Team Vitality · Upper Round 1",
                 subtitle: .starts(WidgetDay("2026-10-22"), location: "São Paulo"), progress: .empty),
             visible("01-first-unknown-time", .scheduled(.first(fixture("first-unknown", nil, round: "Upper Round 1")), .matches(upcoming)), "TBD",
@@ -556,12 +563,13 @@ extension EventWidgetTests {
 
     func testHeroTapTargetsAcrossVisibleAndHiddenStates() throws {
         let cases = try renderCases()
+        let sample = EventWidgetEngine.sample(at: now)
+        XCTAssertEqual(sample.heroURL, sample.widgetURL)
         let targets = [
-            "gallery-sample": "https://valesports.app/match/sample",
-            "01-first-match": "https://valesports.app/match/first",
-            "02-up-next": "https://valesports.app/match/next",
-            "04-live-today": "https://valesports.app/match/live",
-            "06-result-right-winner": "https://valesports.app/match/last",
+            "01-first-match": "https://valesports.app/match/1",
+            "02-up-next": "https://valesports.app/match/2",
+            "04-live-today": "https://valesports.app/match/3",
+            "06-result-right-winner": "https://valesports.app/match/4",
         ]
         for (name, target) in targets {
             let scenario = try XCTUnwrap(cases.first { $0.name == name })
@@ -574,9 +582,9 @@ extension EventWidgetTests {
             guard case .content(let content) = scenario.content else { continue }
             switch content.body {
             case .hidden(.scheduled(let hero, _)):
-                XCTAssertEqual(content.heroURL, VLRWidgetContract.matchURL(id: hero.fixture.id), scenario.name)
+                XCTAssertEqual(content.heroURL, validWidgetID(hero.fixture.id) ? VLRWidgetContract.matchURL(id: hero.fixture.id) : content.widgetURL, scenario.name)
             case .hidden(.live(let hero, _)):
-                XCTAssertEqual(content.heroURL, VLRWidgetContract.matchURL(id: hero.fixture.id), scenario.name)
+                XCTAssertEqual(content.heroURL, validWidgetID(hero.fixture.id) ? VLRWidgetContract.matchURL(id: hero.fixture.id) : content.widgetURL, scenario.name)
             case .visible(.gap), .hidden(.gap), .hidden(.finished), .visible(.finished(.unconfirmed, _)):
                 XCTAssertEqual(content.heroURL, content.widgetURL, scenario.name)
             default: break

@@ -238,6 +238,24 @@ final class TeamWidgetTests: XCTestCase {
         XCTAssertEqual(TeamWidgetMapper.match(for: "2", in: Array(matches.dropLast()))?.id, "next")
     }
 
+    func testFixturesWithoutVLRLinksRemainVisible() async throws {
+        let client = WidgetAPIClient(baseURL: URL(string: "https://example.test")!, authorization: nil) { request in
+            let json = """
+            {"team_id":"2","name":"Sentinels","next":{"id":"123","status":"upcoming","side":0,
+             "teams":[{"name":"Sentinels"},{"name":"A"}]},
+             "recent":[{"status":"completed","side":0,"won":true,"teams":[{"name":"Sentinels"},{"name":"B"}]}]}
+            """
+            return (Data(json.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        let source = UpcomingMatchesSnapshot(savedAtEpochMillis: 0, clientId: "client", hasFavorites: true,
+            favorites: .empty, spoilersHidden: false, matches: [], theme: .preview,
+            favoriteTeams: [.init(id: "2", name: "Sentinels")])
+        let content = try await TeamWidgetRefreshService(api: client).refresh(teamID: "2", source: source)
+        XCTAssertEqual(content.fixture?.opponent?.name, "A")
+        XCTAssertEqual(content.history.first?.opponent.name, "B")
+        XCTAssertEqual(content.heroURL, content.widgetURL)
+    }
+
     func testRefreshUsesOneAuthenticatedTeamRequestAndReordersScores() async throws {
         let recorder = TeamWidgetRequestRecorder()
         let client = WidgetAPIClient(baseURL: URL(string: "https://example.test")!, authorization: "test-token") { request in
@@ -249,7 +267,8 @@ final class TeamWidgetTests: XCTestCase {
         let service = TeamWidgetRefreshService(api: client)
         let upcoming = try await service.refresh(teamID: "2", source: source)
         guard case .upcoming(let fixture) = upcoming.state else { return XCTFail("Expected upcoming fixture") }
-        XCTAssertEqual(fixture, TeamWidgetFixture(id: "100",
+        XCTAssertEqual(upcoming.heroURL, VLRWidgetContract.matchURL(id: "555"))
+        XCTAssertEqual(fixture, TeamWidgetFixture(id: "555",
             opponent: .init(id: "1", name: "FNATIC", tag: "FNC", logo: "https://example.test/fnatic.png"),
             start: nil, event: "Masters", stage: "Upper final", format: "Bo3"))
         let initialPaths = await recorder.paths

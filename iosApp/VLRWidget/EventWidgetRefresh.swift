@@ -41,8 +41,9 @@ private struct EventResponse: Decodable {
             prizePool: prize_pool, dates: bounds, reportedStatus: EventReportedStatus(rawValue: status) ?? .unknown)
         let all = (live ?? []) + (upcoming ?? []) + (recent ?? [])
         var seen = Set<String>()
-        let matches = all.compactMap { match -> EventWidgetMatch? in
-            guard let id = match.matchID, match.teams.count == 2, seen.insert(id).inserted else { return nil }
+        let matches = all.enumerated().compactMap { index, match -> EventWidgetMatch? in
+            let id = match.fixtureID(at: index)
+            guard match.teams.count == 2, seen.insert(id).inserted else { return nil }
             let phase: EventMatchPhase
             switch match.status {
             case "completed": phase = .completed(match.score(from: 0))
@@ -71,9 +72,10 @@ private struct EventResponse: Decodable {
         let phase = EventWidgetEngine.phase(in: data, fetchedAt: date, at: date, timeZone: timeZone)
         let selected = EventWidgetEngine.selection(in: data, fetchedAt: date, favoriteTeamIDs: favorites,
             phase: phase, at: date, timeZone: timeZone)
-        guard let id = selected.detailMatchID, let match = all.first(where: { $0.matchID == id && $0.teams.count == 2 }),
+        guard let id = selected.detailMatchID,
+              let index = all.indices.first(where: { all[$0].fixtureID(at: $0) == id && all[$0].teams.count == 2 }),
               let fixture = matches.first(where: { $0.fixture.id == id })?.fixture else { return data }
-        let maps = match.mappedMaps(from: 0)
+        let maps = all[index].mappedMaps(from: 0)
         guard !maps.isEmpty else { return data }
         return data.adding(.init(matchID: id, maps: maps), participants: fixture.participants, format: fixture.format)
     }

@@ -252,7 +252,7 @@ struct EventWidgetView: View {
             }.frame(maxWidth: .infinity, alignment: .leading)
             Text(verbatim: text.round).font(.system(size: 11)).foregroundStyle(palette.secondary)
                 .lineLimit(1).truncationMode(.tail).frame(maxWidth: 120, alignment: .trailing).layoutPriority(1)
-        }.frame(height: 49).widgetLink(to: VLRWidgetContract.matchURL(id: fixture.id))
+        }.frame(height: 49).widgetLink(to: favoriteMatchURL(fixture.id, fallback: entry.content.widgetURL))
     }
 
     private func participantRow(_ participant: WidgetParticipant, name: String, score: String?, dimmed: Bool) -> some View {

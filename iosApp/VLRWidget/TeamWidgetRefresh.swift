@@ -37,7 +37,11 @@ struct WidgetAPIMatch: Decodable {
         let decider: Bool?
     }
 
-    var matchID: String? { widgetField(id) ?? widgetField(vlr_match_id) }
+    func fixtureID(at index: Int) -> String {
+        if let vlr_match_id, validWidgetID(vlr_match_id) { return vlr_match_id }
+        if let id = widgetField(id) { return "bracket:\(id)" }
+        return "slot:\(index)"
+    }
     var date: WidgetDay? { WidgetDay(day ?? String((start_time ?? "").prefix(10))) }
     var format: WidgetSeriesFormat? { best_of.flatMap(WidgetSeriesFormat.init(rawValue:)) }
 
@@ -90,19 +94,19 @@ private struct TeamResponse: Decodable {
                   match.teams[side].vlr_team_id ?? teamID == teamID else { return nil }
             return side
         }
-        let results = (recent ?? []).compactMap { match -> TeamWidgetRankingResponse.Result? in
-            guard let side = side(of: match), let id = match.matchID,
+        let results = (recent ?? []).enumerated().compactMap { index, match -> TeamWidgetRankingResponse.Result? in
+            guard let side = side(of: match),
                   let opponent = match.teams[1 - side].team, let won = match.won ?? match.teams[side].winner else { return nil }
             let score = match.score(from: side)
-            return .init(match_id: id, played_on: match.day ?? String((match.start_time ?? "").prefix(10)),
+            return .init(match_id: match.fixtureID(at: index), played_on: match.day ?? String((match.start_time ?? "").prefix(10)),
                          opponent: opponent, team_score: score?.team, opponent_score: score?.opponent, won: won)
         }
         let profile = TeamWidgetRankingResponse(team: .init(id: teamID, name: name, tag: code, logo: logo),
             rank: rank, region: region, region_rank: region_rank, recent: results)
         var content = TeamWidgetMapper.content(profile: profile)
-        for match in [live, next].compactMap({ $0 }) {
-            guard let side = side(of: match), let id = match.matchID else { continue }
-            let fixture = TeamWidgetFixture(id: id, opponent: match.teams[1 - side].team,
+        for (index, match) in [live, next].enumerated() {
+            guard let match, let side = side(of: match) else { continue }
+            let fixture = TeamWidgetFixture(id: match.fixtureID(at: index), opponent: match.teams[1 - side].team,
                 start: widgetInstant(match.start_time), event: match.tournament ?? "",
                 stage: widgetField(match.stage) ?? match.label ?? "", format: match.format?.label ?? "")
             if match.status == "live" || match.status == "ongoing" {
