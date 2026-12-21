@@ -139,7 +139,7 @@ class EventWidgetEngineTest {
     val headers = mutableListOf<String>()
     val liveFinal = """
       {"event_id":"2766","name":"Valorant Champions 2026","status":"ongoing",
-       "live":[{"id":"754737","vlr_match_id":"754737","status":"live","stage":"Playoffs",
+       "live":[{"id":null,"vlr_match_id":"754737","status":"live","stage":"Playoffs",
          "label":"Grand Final","best_of":5,
          "teams":[{"name":"LOUD","score":3},{"name":"Team Vitality","score":1}],
          "maps":[

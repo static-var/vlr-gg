@@ -70,6 +70,7 @@ class TeamWidgetEngineTest {
           val live = assertIs<TeamState.Live>(content.state)
           assertEquals("1–0", live.score?.text)
           assertEquals("7–5", live.maps.single().score?.text)
+          assertEquals(WidgetMapPick.Team("Sentinels"), live.maps.single().pick)
           assertEquals(now + 900.seconds, record.fetchAfter)
           val frame = assertIs<FavoriteWidgetFrame.Team>(engine.project(request(), stored.record, locale).frame)
           for (presentation in listOf(frame.medium, frame.large)) {
@@ -720,7 +721,7 @@ class TeamWidgetEngineTest {
   private fun widget(phase: String): String {
     val live = if (phase == "live") {
       """
-        {"id":"100","tournament":"Masters","stage":"Upper final","best_of":3,"status":"live","side":1,
+        {"id":null,"vlr_match_id":"100","tournament":"Masters","stage":"Upper final","best_of":3,"status":"live","side":1,
          "teams":[{"vlr_team_id":"1","name":"FNATIC","score":0},{"vlr_team_id":"2","name":"Sentinels","score":1}],
          "maps":[{"name":"Ascent","number":1,"status":"live","scores":[5,7],"picked_by":1}]}
       """.trimIndent()
