@@ -292,6 +292,7 @@ struct TeamWidgetView: View {
         let pick: String
         switch map.pick {
         case .team(let name), .opponent(let name): pick = widgetString("%@ pick", locale: locale, name)
+        case .unknown: pick = ""
         case .decider: pick = widgetString("Decider", locale: locale)
         }
         let status: String
@@ -301,7 +302,7 @@ struct TeamWidgetView: View {
         case .live: status = widgetString("Playing now", locale: locale)
         case .next: status = widgetString("Next", locale: locale)
         }
-        return pick + " · " + status
+        return pick.isEmpty ? status : pick + " · " + status
     }
 
 }
