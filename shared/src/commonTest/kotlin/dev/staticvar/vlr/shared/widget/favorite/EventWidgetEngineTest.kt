@@ -270,7 +270,7 @@ class EventWidgetEngineTest {
   }
 
   @Test
-  fun eventRefreshSendsOnlyValidDistinctFavoriteTeams() = runTest {
+  fun eventRefreshValidatesTheEventAndKeepsTeamPreferencesLocal() = runTest {
     val id = "3122"
     val paths = mutableListOf<String>()
     val client = widgetTestClient { path, _, _ ->
@@ -285,27 +285,8 @@ class EventWidgetEngineTest {
       val result = assertIs<WidgetRefreshResult.Store>(engine.refresh(request, null))
       val saved = assertNotNull(WidgetCacheCodec.decode(result.record, eventKey(id)))
       assertEquals(RecordOrigin.Fresh, saved.origin)
-      assertEquals(listOf("/api/v1/widgets/events/3122?favorite_teams=2&favorite_teams=4915"), paths)
+      assertEquals(listOf("/api/v1/widgets/events/3122"), paths)
       assertEquals(WidgetTap.Event(id), engine.project(request, result.record, locale).frame.tap)
-    } finally {
-      client.close()
-    }
-  }
-
-  @Test
-  fun favoriteTeamsDoNotExceedTheWidgetQueryLimit() = runTest {
-    val paths = mutableListOf<String>()
-    val client = widgetTestClient { path, _, _ ->
-      paths += path
-      WidgetTestResponse(scheduledEvent)
-    }
-    try {
-      val ids = (1..201).map { it.toString() }
-      engine(client).refresh(eventRequest(teams = ids), null)
-      val parameters = paths.single().substringAfter('?').split('&')
-      assertEquals(200, parameters.distinct().size)
-      assertEquals(200, parameters.size)
-      assertTrue(parameters.all { it.startsWith("favorite_teams=") && it.substringAfter('=') in ids })
     } finally {
       client.close()
     }
@@ -517,7 +498,7 @@ class EventWidgetEngineTest {
       assertEquals(WidgetTap.Event("3122"), frame.tap)
       assertEquals("Today", hero.day)
       assertEquals("6:30\u202FPM", hero.time)
-      assertEquals(listOf("/api/v1/widgets/events/3122?favorite_teams=4915"), paths)
+      assertEquals(listOf("/api/v1/widgets/events/3122"), paths)
     } finally {
       client.close()
     }

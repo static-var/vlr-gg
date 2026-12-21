@@ -21,11 +21,7 @@ internal class FavoriteWidgetRemote(private val client: HttpClient, private val 
 
   suspend fun event(key: WidgetKey, favorites: Set<String>, now: Instant, zone: TimeZone): EventData {
     require(widgetId.matches(key.entityId))
-    val response = client.get(ApiPaths.eventWidget(key.entityId)) {
-      favorites.asSequence().filter { widgetId.matches(it) }.take(200).forEach {
-        url.parameters.append("favorite_teams", it)
-      }
-    }
+    val response = client.get(ApiPaths.eventWidget(key.entityId))
     return json.decodeFromString<EventWidgetResponse>(response.bodyAsText()).content(key.entityId, favorites, now, zone)
   }
 }
