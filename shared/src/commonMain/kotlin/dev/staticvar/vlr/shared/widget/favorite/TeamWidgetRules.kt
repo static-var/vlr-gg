@@ -9,88 +9,6 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 internal object TeamWidgetRules {
-  fun choose(teamId: String, previews: List<MatchPreview>): MatchPreview? = previews
-    .filter {
-      (it.left.id == teamId || it.right.id == teamId) &&
-        it.phase in listOf(RemoteMatchPhase.Live, RemoteMatchPhase.Upcoming)
-    }
-    .sortedWith(
-      compareBy<MatchPreview> { it.phase != RemoteMatchPhase.Live }
-        .thenComparator { left, right ->
-          when {
-            left.start == null && right.start == null -> 0
-            left.start == null -> 1
-            right.start == null -> -1
-            else -> left.start.compareTo(right.start)
-          }
-        },
-    )
-    .firstOrNull()
-
-  fun content(profile: TeamProfile, preview: MatchPreview?, details: MatchDetails?): TeamContent {
-    val recent = profile.recent.take(5)
-    val history = recent.map { row ->
-      TeamResult(
-        id = row.id,
-        day = row.day?.date,
-        opponent = row.opponent.widgetTeam(),
-        result = if (row.won) ResultKind.Win else ResultKind.Loss,
-        score = score(row.teamScore, row.opponentScore),
-      )
-    }
-    val form = List(5 - recent.size) { FormMark.Empty } +
-      recent.asReversed().map { if (it.won) FormMark.Win else FormMark.Loss }
-    val header = TeamHeader(profile.team.widgetTeam(), profile.rank, profile.region, profile.regionRank)
-    if (preview == null) return TeamContent(header, form, history, TeamState.Idle(history.firstOrNull()))
-    val ownFirst = preview.left.id == profile.team.id
-    val own = if (ownFirst) preview.left else preview.right
-    val opponent = if (ownFirst) preview.right else preview.left
-    val opponentDetails = details?.teams?.firstOrNull { it.id == opponent.id }
-    val opponentTeam = if (!opponent.id.isNullOrEmpty() && !opponent.name.trim().equals("TBD", ignoreCase = true)) {
-      opponent.widgetTeam().copy(
-        tag = opponentDetails?.tag ?: opponent.tag,
-        logo =
-        opponentDetails?.logo ?: opponent.logo,
-      )
-    } else {
-      null
-    }
-    val previewIsFormat = preview.series.replace(" ", "").lowercase() in listOf("bo1", "bo3", "bo5")
-    val fixture = TeamFixture(
-      id = preview.id,
-      opponent = opponentTeam,
-      start = preview.start,
-      event = preview.event,
-      stage = details?.eventStage?.takeIf {
-        it.isNotEmpty()
-      } ?: preview.series.takeUnless { previewIsFormat }.orEmpty(),
-      format = WidgetSeriesRules.format(details, preview.series),
-    )
-    val state = if (preview.phase == RemoteMatchPhase.Live) {
-      val seriesOpponent = opponent.widgetTeam()
-      val pair = if (ownFirst) {
-        WidgetMatchPair(WidgetParticipant.Team(header.team), WidgetParticipant.Team(seriesOpponent))
-      } else {
-        WidgetMatchPair(WidgetParticipant.Team(seriesOpponent), WidgetParticipant.Team(header.team))
-      }
-      TeamState.Live(
-        fixture = fixture,
-        score = score(own.score, opponent.score),
-        maps = WidgetSeriesRules.make(
-          details,
-          pair,
-          if (ownFirst) WidgetSide.Left else WidgetSide.Right,
-          preview.currentMap,
-          preview.series,
-          listOfNotNull(own.id, own.name, own.tag),
-        ).maps,
-      )
-    } else {
-      TeamState.Upcoming(fixture)
-    }
-    return TeamContent(header, if (state is TeamState.Live) form + FormMark.Live else form, history, state)
-  }
-
   fun expire(content: TeamContent, fetchedAt: Instant, now: Instant): TeamContent {
     val expired = when (val state = content.state) {
       is TeamState.Live -> now - fetchedAt > 10800.seconds
@@ -178,10 +96,5 @@ internal object TeamWidgetRules {
     }.minOrNull()
   }
 
-  private fun RemoteTeam.widgetTeam(): WidgetTeam = WidgetTeam(id, name, tag, logo)
-
   private fun TeamResult.neutral(): NeutralTeamResult = NeutralTeamResult(id, day, opponent)
-
-  private fun score(team: Int?, opponent: Int?): WidgetScore? =
-    if (team != null && opponent != null) WidgetScore(team, opponent) else null
 }
