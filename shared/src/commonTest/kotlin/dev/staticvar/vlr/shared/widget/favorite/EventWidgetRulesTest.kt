@@ -23,9 +23,11 @@ internal class EventWidgetRulesTest {
   private val zone = TimeZone.UTC
 
   private fun instant(value: String): Instant = Instant.parse(value)
-  private fun profile(id: String): EventProfile =
-    WidgetWireDecoders.event(Json.parseToJsonElement(readWidgetFixture("event-$id.json")), id, now)
-  private fun data(id: String): EventData = EventWidgetMapper.normalize(profile(id))
+  private fun data(id: String): EventData = widgetEventFixture(id)
+
+  private fun decode(payload: String, favorites: Set<String> = emptySet()): EventData =
+    Json.decodeFromString<EventWidgetResponse>(payload).content("1", favorites, now, zone)
+
   private fun project(
     data: EventData,
     at: Instant = now,
@@ -85,19 +87,11 @@ internal class EventWidgetRulesTest {
 
   @Test
   fun dayFirstOrderKeepsMissingTimeInItsOwnDayAndPreservesFinal() {
-    val raw = profile("2766")
-    val event = EventWidgetMapper.normalize(
-      raw.copy(
-        matches = raw.matches.map {
-          if (it.id ==
-            "753455"
-          ) {
-            it.copy(start = null)
-          } else {
-            it
-          }
-        },
-      ),
+    val raw = data("2766")
+    val event = raw.copy(
+      matches = raw.matches.map {
+        if (it.fixture.id == "753455") it.copy(fixture = it.fixture.copy(start = null)) else it
+      },
     )
     assertEquals(
       listOf("753454", "753455", "753460"),
@@ -203,64 +197,63 @@ internal class EventWidgetRulesTest {
   }
 
   @Test
-  fun rosterUsesTierPriorityAndRemovesConflictingIdentityAndLogo() {
-    val event = data("2977")
-    val sentinels = assertNotNull(event.groups.flatMap { it.rows }.firstOrNull { it.team.name == "Sentinels" }?.team)
-    assertNull(sentinels.id)
-    assertNotNull(sentinels.logo)
-    assertEquals("6961", event.matches.flatMap { it.fixture.participants.teams }.first { it.name == "LOUD" }.id)
-    val json = """{"id":"test","title":"Title","teams":[{"id":"1","name":"A","img":"a"},{"id":"2","name":" a "}],
-      "prizes":[{"position":"1st","team":{"id":"3","name":"B","img":"b"}}],
-      "standings":[{"team":"A","logo":"conflict"}],
-      "matches":[{"id":"m","status":"live","teams":[{"name":"A","score":-1},{"name":"B","score":2}]},
-      {"id":"m","teams":[]},{"id":"other","status":"tbd","teams":[{"name":""},{"name":"Stranger"}]},
-      {"id":"blank","teams":[{},{},{}]},{"teams":[]}]}"""
-    val normalized = EventWidgetMapper.normalize(WidgetWireDecoders.event(Json.parseToJsonElement(json), "test", now))
-    assertEquals(2, normalized.matches.size)
-    val pair = normalized.matches[0].fixture.participants
-    assertNull(pair.left.team?.id)
-    assertNull(pair.left.team?.logo)
-    assertEquals("3", pair.right.team?.id)
-    assertEquals(EventMatchPhase.Live(null), normalized.matches[0].phase)
-    assertEquals(WidgetParticipant.Undecided, normalized.matches[1].fixture.participants.left)
-    assertEquals(WidgetTeam(null, "Stranger"), normalized.matches[1].fixture.participants.right.team)
+  fun eachSideKeepsItsOwnIdentityEvenWhenNamesMatch() {
+    val event = decode(
+      """
+      {"event_id":"1","name":"Title","status":"ongoing",
+       "live":[{"vlr_match_id":"123","status":"live","teams":[
+         {"vlr_team_id":"1","name":"A","img":"first","score":-1},
+         {"vlr_team_id":"3","name":"A","img":"second","score":2}]}],
+       "upcoming":[{"id":"other","status":"tbd","teams":[{},{"name":"Stranger"}]}]}
+      """.trimIndent(),
+    )
+    val pair = event.matches.first().fixture.participants
+    assertEquals(WidgetTeam("1", "A", logo = "first"), pair.left.team)
+    assertEquals(WidgetTeam("3", "A", logo = "second"), pair.right.team)
+    assertEquals(EventMatchPhase.Live(null), event.matches.first().phase)
+    assertEquals(WidgetParticipant.Undecided, event.matches.last().fixture.participants.left)
+    assertEquals(WidgetTeam(null, "Stranger"), event.matches.last().fixture.participants.right.team)
   }
 
   @Test
-  fun dateBoundsAndFixturesUseTheSameAcceptedMatchRows() {
-    val json = """{"id":"test","title":"Title","matches":[
-      {"id":" m ","date":"2026-10-20","teams":[]},
-      {"id":"m","date":"2026-10-25","teams":[]},
-      {"id":"oversized","date":"2026-10-10","teams":[{},{},{}]},
-      {"id":"oversized","date":"2026-10-11","teams":[]},
-      {"id":" ","date":"2026-10-01","teams":[]},
-      {"id":"TBD","date":"2026-10-30","teams":[]},
-      {"id":"other","date":"2026-10-22","teams":[]}]}"""
-    val event = EventWidgetMapper.normalize(WidgetWireDecoders.event(Json.parseToJsonElement(json), "test", now))
-    assertEquals(listOf("m", "other"), event.matches.map { it.fixture.id })
+  fun eventBoundsAreIndependentOfTheLimitedScheduleAndLiveRowsTakePriority() {
+    val event = decode(
+      """
+      {"event_id":"1","name":"Title","status":"ongoing",
+       "start_time":"2026-10-01T00:00:00Z","end_time":"2026-10-31T00:00:00Z",
+       "live":[{"vlr_match_id":"12","day":"2026-10-20","status":"live","teams":[{},{}]}],
+       "upcoming":[{"vlr_match_id":"12","day":"2026-10-25","status":"upcoming","teams":[{},{}]},
+         {"id":"oversized","status":"upcoming","teams":[{},{},{}]},
+         {"day":"2026-10-22","status":"tbd","teams":[{},{}]}]}
+      """.trimIndent(),
+    )
+    assertEquals(2, event.matches.size)
+    assertIs<EventMatchPhase.Live>(event.matches.first().phase)
     assertEquals(
       listOf(LocalDate(2026, 10, 20), LocalDate(2026, 10, 22)),
       event.matches.map { it.fixture.floatingCalendarDay },
     )
-    assertEquals(LocalDate(2026, 10, 20), event.event.dates.start?.date)
-    assertEquals(LocalDate(2026, 10, 22), event.event.dates.endInclusive?.date)
+    assertEquals(LocalDate(2026, 10, 1), event.event.dates.start?.date)
+    assertEquals(LocalDate(2026, 10, 31), event.event.dates.endInclusive?.date)
   }
 
   @Test
-  fun normalizationValidatesStandingsAndPreservesGroupOrderAndPrizeFacts() {
-    val json = """{"id":"test","title":"Title","teams":[{"id":"1","name":"A"}],
-      "prizes":[{"position":"2nd","prize":" - ","team":{"id":"other","name":"A","img":"prize"}}],
-      "standings":[{"team":"A","group":" Group A ","wins":2,"losses":1,"map_difference":-2,"logo":"standings"},
-      {"team":"B","group":"group a","wins":1,"losses":2,"ties":1,"map_difference":1},
-      {"team":"bad","group":"Group B","wins":-1,"losses":0,"map_difference":0},
-      {"team":"missing","group":"Group B","wins":1,"losses":0}]}"""
-    val event = EventWidgetMapper.normalize(WidgetWireDecoders.event(Json.parseToJsonElement(json), "test", now))
+  fun standingsFollowGroupRankAndPlacementsPreserveSharedRanges() {
+    val event = decode(
+      """
+      {"event_id":"1","name":"Title","status":"completed",
+       "placements":[{"place":11,"place_to":13,"prize":"$500","team":{"vlr_team_id":"3","name":"A","img":"prize"}}],
+       "groups":[{"name":"Group A","rows":[
+         {"rank":2,"team":{"name":"B"},"wins":1,"losses":2,"ties":1,"map_difference":1},
+         {"rank":1,"team":{"name":"A","vlr_team_id":"1","img":"standings"},"wins":2,"losses":1,"map_difference":-2}]}]}
+      """.trimIndent(),
+    )
     assertEquals(listOf("Group A"), event.groups.map { it.name })
     assertEquals(listOf("A", "B"), event.groups[0].rows.map { it.team.name })
     assertEquals(listOf(0, 1), event.groups[0].rows.map { it.ties })
     assertEquals("1", event.groups[0].rows[0].team.id)
     assertEquals("standings", event.groups[0].rows[0].team.logo)
-    assertEquals(EventPrize("2nd", "", WidgetTeam("other", "A", logo = "prize")), event.prizes.single())
+    assertEquals(EventPrize("11th–13th", "$500", WidgetTeam("3", "A", logo = "prize")), event.prizes.single())
   }
 
   @Test
@@ -536,24 +529,25 @@ internal class EventWidgetRulesTest {
   }
 
   @Test
-  fun detailsEnrichBo5AndOrientMapsByIdentity() {
-    val event = data("2766")
-    val details = WidgetWireDecoders.details(Json.parseToJsonElement(readWidgetFixture("match-754737.json")))
-    val enriched = EventWidgetMapper.enrich(event, "754737", details)
-    assertEquals(WidgetSeriesFormat.Bo5, enriched.matches.first { it.fixture.id == "754737" }.fixture.format)
-    assertEquals(listOf("13–11", "8–13", "13–5", "13–10"), enriched.detail?.maps?.take(4)?.map { it.score?.text })
-    assertEquals(
-      listOf(WidgetMapStatus.Won, WidgetMapStatus.Lost, WidgetMapStatus.Won, WidgetMapStatus.Won),
-      enriched.detail?.maps?.take(4)?.map {
-        it.status
-      },
+  fun favoriteLiveSeriesUsesItsOwnInlineMapsInFixtureOrder() {
+    val event = decode(
+      """
+      {"event_id":"1","name":"Title","status":"ongoing","live":[
+        {"vlr_match_id":"1","status":"live","teams":[{"name":"A"},{"name":"B"}]},
+        {"vlr_match_id":"2","status":"live","best_of":5,"teams":[{"name":"C"},{"name":"D","vlr_team_id":"4"}],
+         "maps":[{"number":2,"name":"Lotus","status":"completed","winner":1,"scores":[8,13]},
+                 {"number":1,"name":"Summit","status":"completed","winner":0,"scores":[13,11]},
+                 {"number":3,"name":"Haven","status":"live","scores":[3,5]}]}]}
+      """.trimIndent(),
+      favorites = setOf("4"),
     )
-    assertEquals(
-      enriched.detail,
-      EventWidgetMapper.enrich(event, "754737", details.copy(teams = details.teams.reversed())).detail,
-    )
-    assertEquals(event, EventWidgetMapper.enrich(event, "754737", null))
-    assertEquals(event, EventWidgetMapper.enrich(event, "missing", details))
+    val live = assertIs<VisibleEventState.Live>(visible(project(event, favorites = setOf("4"))))
+    assertEquals("2", live.hero.id)
+    assertEquals(WidgetSeriesFormat.Bo5, live.hero.format)
+    assertEquals(listOf("13–11", "8–13", "3–5"), live.maps.map { it.score?.text })
+    assertEquals(listOf(WidgetMapStatus.Won, WidgetMapStatus.Lost, WidgetMapStatus.Live), live.maps.map { it.status })
+    val encoded = Json.encodeToString(EventData.serializer(), event)
+    assertEquals(event, Json.decodeFromString(EventData.serializer(), encoded))
   }
 
   @Test
@@ -601,18 +595,9 @@ internal class EventWidgetRulesTest {
   }
 
   @Test
-  fun normalizedCacheRoundTripsAllFixturesAndDetailFacts() {
+  fun normalizedCacheRoundTripsAllFixtures() {
     for (id in listOf("2766", "2977", "3122", "3161")) {
-      val original = data(id)
-      val event = if (id == "2766") {
-        EventWidgetMapper.enrich(
-          original,
-          "754737",
-          WidgetWireDecoders.details(Json.parseToJsonElement(readWidgetFixture("match-754737.json"))),
-        )
-      } else {
-        original
-      }
+      val event = data(id)
       val encoded = Json.encodeToString(EventData.serializer(), event)
       assertEquals(event, Json.decodeFromString(EventData.serializer(), encoded), id)
     }

@@ -688,9 +688,7 @@ class EventWidgetEngineTest {
     TimeZone.UTC,
   )
 
-  private fun eventData(id: String = "3122"): EventData = EventWidgetMapper.normalize(
-    WidgetWireDecoders.event(json.parseToJsonElement(readWidgetFixture("event-$id.json")), id, eventNow),
-  )
+  private fun eventData(id: String = "3122"): EventData = widgetEventFixture(id)
 
   private fun eventRecord(data: EventData, at: Instant = eventNow, revision: Long = 1): WidgetCacheRecord =
     WidgetCacheRecord(
