@@ -170,8 +170,8 @@ actor WidgetRefreshCoordinator {
     private struct Retry {
         let deadline: Date
         let partial: UpcomingMatchesSnapshot?
-        var fallback: UpcomingMatchesSnapshot?
-        let superseded: Set<String>
+        let fallback: UpcomingMatchesSnapshot
+        let persisted: Bool
         let completedIDs: Set<String>
     }
 
@@ -196,9 +196,7 @@ actor WidgetRefreshCoordinator {
     }
 
     private func retryOutcome(_ retry: Retry, cached: UpcomingMatchesSnapshot, partial: UpcomingMatchesSnapshot?, now: Date) -> WidgetRefreshOutcome {
-        var fallback = cached
-        fallback.matches.removeAll { retry.superseded.contains($0.id) }
-        fallback.results.removeAll { retry.superseded.contains($0.id) }
+        let fallback = cached
         guard let partial, LockScreenMatchState.make(snapshot: partial, now: now) != .noMatches else {
             return .retry(snapshot: fallback, refreshAfter: retry.deadline)
         }
@@ -210,8 +208,9 @@ actor WidgetRefreshCoordinator {
         let key = scope + source.sourceSignature
         if let task = pending[key] { return await task.value }
         let previous = retries[key]
-        let cached = previous?.fallback ?? disk
-        let priorPartial = previous?.fallback == nil ? envelope?.partial?.usingConfiguration(from: source) : previous?.partial
+        let memory = previous.flatMap { !$0.persisted || envelope == nil ? $0 : nil }
+        let cached = memory?.fallback ?? disk
+        let priorPartial = memory == nil ? envelope?.partial?.usingConfiguration(from: source) : memory?.partial
         let knownFinals = service.lockScreen
             ? (envelope?.completedIDs ?? []).union(previous?.completedIDs ?? []).union(cached.results.map(\.id))
             : []
@@ -236,7 +235,7 @@ actor WidgetRefreshCoordinator {
                 if repository.loadSource()?.sourceSignature == source.sourceSignature {
                     if service.lockScreen {
                         self.retries[key] = Retry(
-                            deadline: now, partial: nil, fallback: refreshed, superseded: [], completedIDs: confirmed
+                            deadline: now, partial: nil, fallback: refreshed, persisted: false, completedIDs: confirmed
                         )
                     }
                     return .available(snapshot: refreshed, refreshAfter: refreshed.refreshDate)
@@ -267,20 +266,18 @@ actor WidgetRefreshCoordinator {
                         partial = retained
                     }
                 }
-                var retry = Retry(
-                    deadline: retryAfter, partial: partial, fallback: previous?.fallback,
-                    superseded: (previous?.superseded ?? []).union(updated),
-                    completedIDs: finals
+                var filtered = cached
+                filtered.matches.removeAll { updated.contains($0.id) }
+                filtered.results.removeAll { updated.contains($0.id) }
+                let persisted = update == nil
+                    ? previous?.persisted ?? true
+                    : repository.store(filtered, for: source, completedIDs: finals, partial: partial)
+                let retry = Retry(
+                    deadline: retryAfter, partial: partial, fallback: filtered,
+                    persisted: persisted, completedIDs: finals
                 )
-                if update != nil {
-                    var filtered = cached
-                    filtered.matches.removeAll { retry.superseded.contains($0.id) }
-                    filtered.results.removeAll { retry.superseded.contains($0.id) }
-                    let saved = repository.store(filtered, for: source, completedIDs: finals, partial: partial)
-                    retry.fallback = saved ? nil : cached
-                }
                 self.retries[key] = retry
-                return self.retryOutcome(retry, cached: cached, partial: partial, now: now)
+                return self.retryOutcome(retry, cached: filtered, partial: partial, now: now)
             }
         }
         pending[key] = task

@@ -660,6 +660,7 @@ final class WidgetRefreshTests: XCTestCase {
         XCTAssertEqual(partial?.savedAtEpochMillis, cached.savedAtEpochMillis)
         XCTAssertEqual(repository.loadBestSnapshot(), cached)
         XCTAssertEqual(recorder.requestPaths.last, favoriteMatchesPath)
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("cache.json"))
         let second = await coordinator.refresh(repository: repository, service: service, now: now.addingTimeInterval(60))
         XCTAssertEqual(second, first)
         let kickoff = now.addingTimeInterval(120)
@@ -672,6 +673,11 @@ final class WidgetRefreshTests: XCTestCase {
             snapshot: partial, now: kickoff, refreshDate: deadline, fallback: fallback
         )
         XCTAssertEqual(delayed.entries.first?.snapshot, cached)
+        var newer = cached
+        newer.matches = [liveMatch(score1: 1, score2: 0, id: "43")]
+        XCTAssertTrue(repository.store(newer, for: source, partial: partial))
+        let promoted = await coordinator.refresh(repository: repository, service: service, now: kickoff)
+        XCTAssertEqual(promoted.snapshot, newer)
         var restored = cached
         restored.matches = [liveMatch(score1: 3, score2: 1)]
         XCTAssertTrue(repository.store(restored, for: source, partial: partial))
