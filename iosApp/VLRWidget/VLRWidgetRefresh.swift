@@ -182,7 +182,10 @@ actor WidgetRefreshCoordinator {
         if let task = pending[key] { return await task.value }
         retries = retries.filter { $0.value.deadline > now }
         if let retry = retries[key] {
-            return .retry(snapshot: retry.partial ?? repository.loadBestSnapshot(), refreshAfter: retry.deadline)
+            if let partial = retry.partial, LockScreenMatchState.make(snapshot: partial, now: now) != .noMatches {
+                return .retry(snapshot: partial, refreshAfter: retry.deadline)
+            }
+            return .retry(snapshot: repository.loadBestSnapshot(), refreshAfter: retry.deadline)
         }
         let task = Task<WidgetRefreshOutcome, Never> {
             do {

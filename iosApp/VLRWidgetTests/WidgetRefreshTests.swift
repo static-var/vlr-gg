@@ -531,10 +531,10 @@ final class WidgetRefreshTests: XCTestCase {
         }
     }
 
-    func testFailedAggregatePreservesLiveRowsFromOtherFavorites() async throws {
+    func testPartialRefreshFallsBackToCacheAtKickoffBeforeRetry() async throws {
         let source = snapshot(favorites: .init(matchIds: [], teamIds: ["88"], eventIds: ["77"], playerIds: []))
         let recorder = RequestRecorder(responses: [
-            "/api/v1/widgets/events/77": .ok(#"{"event_id":"77","name":"Cup","status":"ongoing","live":[{"vlr_match_id":"43","status":"live","teams":[]}]}"#),
+            "/api/v1/widgets/events/77": .ok(#"{"event_id":"77","name":"Cup","status":"ongoing","upcoming":[{"vlr_match_id":"43","status":"upcoming","start_time":"2027-01-15T16:02:00Z","teams":[]}]}"#),
             "/api/v1/widgets/teams/88": .ok(#"{"team_id":"88","name":"Alpha","recent":[{"status":"completed","side":2,"teams":[{},{}]}]}"#)
         ])
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -543,7 +543,7 @@ final class WidgetRefreshTests: XCTestCase {
         let url = folder.appendingPathComponent("source.json")
         try JSONEncoder().encode(source).write(to: url)
         let repository = WidgetSnapshotRepository(sourceURL: url, refreshedURL: folder.appendingPathComponent("cache.json"))
-        let now = Date.now
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-01-15T16:00:00Z"))
         let cached = source.withRefreshedMatches([liveMatch(score1: 1, score2: 0)], at: now.addingTimeInterval(-3600))
         XCTAssertTrue(repository.store(cached, for: source))
         let coordinator = WidgetRefreshCoordinator()
@@ -557,6 +557,14 @@ final class WidgetRefreshTests: XCTestCase {
         XCTAssertEqual(recorder.requestPaths.last, favoriteMatchesPath)
         let second = await coordinator.refresh(repository: repository, service: service, now: now.addingTimeInterval(60))
         XCTAssertEqual(second, first)
+        let kickoff = now.addingTimeInterval(120)
+        let timeline = LockScreenMatchProvider.timeline(snapshot: partial, now: now, refreshDate: deadline, fallback: cached)
+        let next = try XCTUnwrap(timeline.entries.dropFirst().first)
+        XCTAssertEqual(next.date, kickoff)
+        XCTAssertEqual(next.snapshot?.matches.first?.id, "42")
+        XCTAssertNil(next.snapshot?.matches.first?.score1)
+        let expired = await coordinator.refresh(repository: repository, service: service, now: kickoff)
+        XCTAssertEqual(expired, .retry(snapshot: cached, refreshAfter: deadline))
         XCTAssertEqual(recorder.requestPaths.count, 3)
         _ = await coordinator.refresh(repository: repository, service: service, now: deadline)
         XCTAssertEqual(recorder.requestPaths.count, 6)

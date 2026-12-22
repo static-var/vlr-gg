@@ -38,7 +38,11 @@ struct LockScreenMatchProvider: TimelineProvider {
                 repository: repository, service: refreshService, now: .now
             )
             let snapshot = validatedSnapshot(outcome.snapshot, originalSignature: signature)
-            completion(Self.timeline(snapshot: snapshot, now: .now, refreshDate: outcome.refreshDate))
+            var fallback: UpcomingMatchesSnapshot?
+            if case .retry = outcome, let current = repository.loadSource(), current.sourceSignature == signature {
+                fallback = repository.loadRefreshedSnapshot(for: current) ?? current
+            }
+            completion(Self.timeline(snapshot: snapshot, now: .now, refreshDate: outcome.refreshDate, fallback: fallback))
         }
     }
 
@@ -51,16 +55,21 @@ struct LockScreenMatchProvider: TimelineProvider {
         return refreshed.usingConfiguration(from: current)
     }
 
-    static func timeline(snapshot: UpcomingMatchesSnapshot?, now: Date, refreshDate: Date) -> Timeline<LockScreenMatchEntry> {
-        var entries = [LockScreenMatchEntry(date: now, snapshot: snapshot)]
-        let future = snapshot.map { source in
-            var hidden = source
-            hidden.spoilersHidden = true
-            return source.usingConfiguration(from: hidden)
-        }
+    static func timeline(
+        snapshot: UpcomingMatchesSnapshot?, now: Date, refreshDate: Date, fallback: UpcomingMatchesSnapshot? = nil
+    ) -> Timeline<LockScreenMatchEntry> {
+        var active = snapshot
+        var entries = [LockScreenMatchEntry(date: now, snapshot: active)]
         var date = now
-        while let next = LockScreenMatchState.make(snapshot: snapshot, now: date).expiry(now: date), next > date {
-            entries.append(LockScreenMatchEntry(date: next, snapshot: future))
+        while let next = LockScreenMatchState.make(snapshot: active, now: date).expiry(now: date), next > date {
+            if LockScreenMatchState.make(snapshot: active, now: next) == .noMatches, let fallback {
+                active = fallback
+            }
+            if var hidden = active {
+                hidden.spoilersHidden = true
+                active = hidden.usingConfiguration(from: hidden)
+            }
+            entries.append(LockScreenMatchEntry(date: next, snapshot: active))
             date = next
         }
         let expiry = entries.dropFirst().first?.date ?? .distantFuture
