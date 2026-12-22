@@ -41,9 +41,12 @@ internal suspend fun FavoriteWidgetRemote.matchFeed(favorites: WidgetFavorites):
           }
         }
       }
-      val rows = (eventRequests + teamRequests).awaitAll().flatten()
-      val matches = rows.mapNotNull { it?.toFavoriteMatch() }
-      if (rows.isNotEmpty() && matches.isEmpty()) return@coroutineScope null
+      val batches = (eventRequests + teamRequests).awaitAll().map { rows ->
+        val valid = rows.mapNotNull { it?.toFavoriteMatch() }
+        if (rows.isNotEmpty() && valid.isEmpty()) return@coroutineScope null
+        valid
+      }
+      val matches = batches.flatten()
       matches.resolveMatchRows(Clock.System.now().toEpochMilliseconds())
     }
   } catch (_: Exception) {
@@ -62,12 +65,16 @@ internal fun List<UpcomingWidgetMatch>.resolveMatchRows(now: Long): List<Upcomin
   groupBy { it.id }.values.mapNotNull { rows ->
     val best = rows.filter {
       when (it.status) {
-        "COMPLETED", "LIVE" -> true
+        "COMPLETED" -> it.startTimeEpochMillis == null || it.startTimeEpochMillis <= now
+        "LIVE" -> true
         "UPCOMING" -> it.startTimeEpochMillis == null || it.startTimeEpochMillis > now
         else -> false
       }
     }.maxWithOrNull(feedPriority) ?: return@mapNotNull null
-    if (best.status == "COMPLETED" && best.startTimeEpochMillis == null) {
+    if (best.status == "UPCOMING" && best.startTimeEpochMillis == null) {
+      val kickoff = rows.filter { it.status == "UPCOMING" }.mapNotNull { it.startTimeEpochMillis }.filter { it > now }.minOrNull()
+      best.copy(startTimeEpochMillis = kickoff)
+    } else if (best.status == "COMPLETED" && best.startTimeEpochMillis == null) {
       best.copy(startTimeEpochMillis = rows.mapNotNull { it.startTimeEpochMillis }.filter { it <= now }.maxOrNull())
     } else {
       best

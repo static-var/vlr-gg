@@ -65,12 +65,18 @@ class FavoriteMatchFeedTest {
     val old = UpcomingWidgetMatch("1", "Cup", "A", "B", startTimeEpochMillis = 10, status = "UPCOMING")
     val later = old.copy(startTimeEpochMillis = 30)
     val final = old.copy(status = "COMPLETED", startTimeEpochMillis = null)
+    val live = old.copy(status = "LIVE")
+    assertEquals(live, listOf(live, later.copy(status = "COMPLETED")).resolveMatchRows(20).single())
+    val known = old.copy(startTimeEpochMillis = null)
+    assertEquals(later, listOf(known, old, later.copy(team2 = "TBD")).resolveMatchRows(20).single())
     assertEquals(later, listOf(old, later).resolveMatchRows(20).single())
     assertEquals(final.copy(startTimeEpochMillis = 10), listOf(old, later, final).resolveMatchRows(20).single())
   }
 
   @Test
   fun onlyUnusableRowsTriggerFallback() = runTest {
+    assertNull(remote.matchFeed(WidgetFavorites(teamIds = listOf("2"), eventIds = listOf("6"))))
+    assertEquals("123", remote.matchFeed(WidgetFavorites(teamIds = listOf("2"), eventIds = listOf("7")))?.single()?.id)
     assertNull(remote.matchFeed(WidgetFavorites(eventIds = listOf("6"))))
     assertEquals(emptyList(), remote.matchFeed(WidgetFavorites(eventIds = listOf("7"))))
   }
