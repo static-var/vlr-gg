@@ -105,12 +105,42 @@ class FavoriteMatchStateTest {
   }
 
   @Test
+  fun undatedUpcomingOnlyBorrowsFutureKickoffs() = runTest {
+    val tbd = upcoming("1", null)
+    val feed = EntityMatchFeed(listOf(tbd), true)
+    for (time in listOf(now - 1, now, now + hour)) {
+      val old = snapshot(listOf(upcoming("1", time)))
+      val feeds = old.widgetFeeds(old.favorites, feed, true, now) { error("offline") }
+      val expected = listOf(upcoming("1", time.takeIf { it > now }))
+      assertEquals(expected, favoriteWidgetMatches(feeds.schedule, now, false))
+      assertEquals(expected, feeds.candidates)
+    }
+  }
+
+  @Test
+  fun liveExpiryFollowsTheSelectedMatchConfirmation() {
+    val first = upcoming("1", now).copy(status = "LIVE")
+    val second = first.copy(id = "2")
+    val saved = snapshot(listOf(first, second)).copy(carriedLiveSince = mapOf("1" to now - 1000))
+    val expiry = now + CarriedLiveWindowMillis
+    assertEquals(expiry - 1000, saved.liveExpiryEpochMillis("1"))
+    assertEquals(FavoriteMatchState.Live(second), favoriteMatchState(saved, expiry - 1000))
+    assertEquals(expiry, saved.liveExpiryEpochMillis("2"))
+    assertEquals(FavoriteMatchState.NoMatches, favoriteMatchState(saved, expiry))
+    val refreshed = saved.copy(matchRefreshedAtEpochMillis = now + 1000, carriedLiveSince = emptyMap())
+    assertEquals(FavoriteMatchState.Live(first), favoriteMatchState(refreshed, expiry))
+  }
+
+  @Test
   fun failedScheduleRefreshKeepsOnlyMatchingFavorites() = runTest {
     val schedule = listOf(upcoming("schedule", Long.MAX_VALUE))
     val candidates = listOf(upcoming("next", now + 2 * hour))
     val complete = EntityMatchFeed(candidates, true)
     val old = snapshot(schedule).copy(scheduleRefreshedAtEpochMillis = 123L)
-    assertEquals(schedule, old.widgetFeeds(old.favorites, complete, true) { error("offline") }.schedule)
+    val failed = old.widgetFeeds(old.favorites, complete, true) { error("offline") }
+    assertEquals(schedule, failed.schedule)
+    assertEquals(false, failed.partial)
+    assertEquals(true, failed.retry)
     val live = upcoming("live", now - hour).copy(status = "LIVE", score1 = 1, score2 = 0, team1Id = "2")
     val partial = EntityMatchFeed(listOf(live), false)
     val both = old.widgetFeeds(old.favorites, partial, true) { error("offline") }
@@ -134,7 +164,7 @@ class FavoriteMatchStateTest {
     assertEquals(schedule, favoriteWidgetMatches(fallback(result("live", now - hour)), now, false))
     val changed = WidgetFavorites(teamIds = listOf("9"))
     val reset = WidgetFeeds(candidates, candidates, null)
-    assertEquals(reset, old.widgetFeeds(changed, complete, true) { error("offline") })
+    assertEquals(reset.copy(scheduleFailed = true), old.widgetFeeds(changed, complete, true) { error("offline") })
     assertEquals(reset, old.widgetFeeds(old.favorites, complete, false) { error("unexpected") })
   }
 

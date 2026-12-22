@@ -58,7 +58,7 @@ public suspend fun refreshFavoriteWidgetSnapshot(
   logos.remember(previous.matches + previous.results + previous.matchCandidates.orEmpty())
   if (candidates != null) logos.remember(candidates)
   val refreshed = logos.fill(snapshot, now, allowNetwork = candidates == null)
-  return WidgetRefreshResult(widgetJson.encodeToString(refreshed.withMatchFeed(now)), feeds.partial)
+  return WidgetRefreshResult(widgetJson.encodeToString(refreshed.withMatchFeed(now)), feeds.retry)
 }
 
 internal fun UpcomingMatchesSnapshot.withMatchFeed(now: Long): UpcomingMatchesSnapshot = copy(
@@ -76,7 +76,10 @@ internal data class WidgetFeeds(
   val patchedAt: Long? = null,
   val partial: Boolean = false,
   val carriedLiveSince: Map<String, Long> = emptyMap(),
-)
+  val scheduleFailed: Boolean = false,
+) {
+  val retry: Boolean get() = partial || scheduleFailed
+}
 
 internal suspend fun UpcomingMatchesSnapshot.widgetFeeds(
   ids: WidgetFavorites,
@@ -117,11 +120,16 @@ internal suspend fun UpcomingMatchesSnapshot.widgetFeeds(
     }.filterValues { now - it in 0L until CarriedLiveWindowMillis }
     val combined = usable + omitted.filter { it.status != "LIVE" || it.id in carried }
     if (!hasUpcomingWidget || favorites != ids) {
-      return WidgetFeeds(combined, combined, null, partial = !feed.complete, carriedLiveSince = carried)
+      return WidgetFeeds(
+        combined, combined, null, partial = !feed.complete,
+        carriedLiveSince = carried, scheduleFailed = hasUpcomingWidget,
+      )
     }
     val schedule = matches.map { cached -> fresh[cached.id]?.mergeWith(cached, now) ?: cached }
     val patchTime = if (schedule != matches) Clock.System.now().toEpochMilliseconds() else schedulePatchedAtEpochMillis
-    WidgetFeeds(schedule, combined, scheduleRefreshedAtEpochMillis, patchTime, !feed.complete, carried)
+    WidgetFeeds(
+      schedule, combined, scheduleRefreshedAtEpochMillis, patchTime, !feed.complete, carried, scheduleFailed = true,
+    )
   }
 }
 
@@ -142,7 +150,9 @@ private fun UpcomingWidgetMatch.mergeWith(cached: UpcomingWidgetMatch, now: Long
     team2Id = team2Id ?: cached.team2Id,
     team1Logo = team1Logo ?: cached.team1Logo,
     team2Logo = team2Logo ?: cached.team2Logo,
-    startTimeEpochMillis = startTimeEpochMillis ?: cached.startTimeEpochMillis,
+    startTimeEpochMillis = startTimeEpochMillis ?: cached.startTimeEpochMillis?.takeIf {
+      status != "UPCOMING" || it > now
+    },
     score1 = if (completeScore) score1 else cached.score1,
     score2 = if (completeScore) score2 else cached.score2,
     format = format.ifBlank { cached.format },
