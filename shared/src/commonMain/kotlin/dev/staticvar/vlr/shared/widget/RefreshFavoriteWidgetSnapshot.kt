@@ -49,6 +49,7 @@ public suspend fun refreshFavoriteWidgetSnapshot(
     matchRefreshedAtEpochMillis = if (hasMatchWidget) now else null,
     partialMatchFeed = feeds.partial,
     carriedLiveSince = feeds.carriedLiveSince,
+    completedMatchIds = (candidates ?: schedule).filter { it.status == "COMPLETED" }.mapTo(mutableSetOf()) { it.id },
     results = favoriteWidgetResults(candidates ?: schedule, hidden),
     favorites = ids,
     spoilersHidden = hidden,

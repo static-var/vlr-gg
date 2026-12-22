@@ -98,6 +98,8 @@ internal object WidgetSnapshotStore {
     }
   }
 
+  private fun UpcomingMatchesSnapshot.finalIds(): Set<String> = completedMatchIds + results.map { it.id }
+
   private fun mergeSnapshot(schedule: String, feed: String, expectedJson: String? = null): String? {
     val cached = parseUpcomingMatchesSnapshot(feed, codec) ?: return null
     val current = parseUpcomingMatchesSnapshot(schedule, codec) ?: return null
@@ -131,11 +133,12 @@ internal object WidgetSnapshotStore {
     val scheduleTime = cached.scheduleRefreshedAtEpochMillis
     val patchTime = cached.schedulePatchedAtEpochMillis
     val partialAfterComplete = stalePartial && !current.partialMatchFeed && fresh(current.matchRefreshedAtEpochMillis)
+    val newFinals = cached.finalIds() - current.finalIds()
     val completeAfterComplete = expected != null && !current.partialMatchFeed && !cached.partialMatchFeed &&
       sameSchedule && fresh(patchTime) && fresh(current.schedulePatchedAtEpochMillis) &&
       cached.scheduleRefreshedAtEpochMillis == current.scheduleRefreshedAtEpochMillis &&
       fresh(current.matchRefreshedAtEpochMillis) && fresh(cached.matchRefreshedAtEpochMillis) &&
-      (useFeed || cached.results.any { result -> current.results.none { it.id == result.id } })
+      (useFeed || newFinals.isNotEmpty())
     val mergePatches = ((replacesPartial && useFeed) || partialAfterComplete || completeAfterComplete) &&
       current.schedulePatchedAtEpochMillis != null &&
       cached.scheduleRefreshedAtEpochMillis == current.scheduleRefreshedAtEpochMillis
@@ -159,7 +162,7 @@ internal object WidgetSnapshotStore {
     val selected = if (useFeed) cached else current
     val otherFeed = if (useFeed) current else cached
     val finals = if (completeAfterComplete) selected.results + otherFeed.results else emptyList()
-    val finishedIds = finals.mapTo(mutableSetOf()) { it.id }
+    val finishedIds = if (completeAfterComplete) current.finalIds() + newFinals else emptySet()
     val matches = when {
       !useSchedule -> current.matches
       mergePatches && expected != null && patchTime != null -> {
@@ -187,6 +190,7 @@ internal object WidgetSnapshotStore {
           mergePatches && patchTime != null -> maxOf(patchTime, current.schedulePatchedAtEpochMillis ?: 0)
           else -> patchTime
         },
+        completedMatchIds = if (completeAfterComplete) finishedIds else selected.completedMatchIds,
         matchCandidates = selected.matchCandidates?.filterNot { it.id in finishedIds },
         partialBaseEpochMillis = when {
           !useFeed -> current.partialBaseEpochMillis

@@ -585,6 +585,20 @@ class WidgetSnapshotTest {
         matchCandidates = listOf(first),
         results = listOf(second.copy(status = "COMPLETED")),
       )
+      val five = (1..5).map { first.copy(id = "8$it", status = "COMPLETED", startTimeEpochMillis = now - it) }
+      val six = earlier.copy(results = five, completedMatchIds = five.map { it.id }.toSet() + first.id)
+      val changedLive = listOf(first.copy(score1 = 2))
+      val stale = conflicting.copy(matches = changedLive, matchCandidates = changedLive)
+      for ((a, b) in listOf(six to stale, stale to six)) {
+        file.writeText(base)
+        assertEquals(SnapshotReplaceResult.WRITTEN, commit(a))
+        assertEquals(SnapshotReplaceResult.WRITTEN, commit(b))
+        val stored = json.decodeFromString<UpcomingMatchesSnapshot>(requireNotNull(WidgetSnapshotStore.read(context)))
+        assertTrue(stored.matches.isEmpty())
+        assertTrue(requireNotNull(stored.matchCandidates).isEmpty())
+        assertEquals(five, stored.results)
+        assertEquals(six.completedMatchIds + second.id, stored.completedMatchIds)
+      }
       for ((a, b) in listOf(earlier to conflicting, conflicting to earlier)) {
         file.writeText(base)
         assertEquals(SnapshotReplaceResult.WRITTEN, commit(a))
