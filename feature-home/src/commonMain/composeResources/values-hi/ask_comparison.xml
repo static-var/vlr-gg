@@ -1,0 +1,13 @@
+<resources>
+    <string name="ask_compare_description">%1$s. %2$s %3$s. %4$s %5$s.</string>
+    <string name="ask_compare_kills">किल</string>
+    <string name="ask_compare_deaths">मौतें</string>
+    <string name="ask_compare_assists">असिस्ट</string>
+    <string name="ask_compare_acs">औसत कॉम्बैट स्कोर</string>
+    <string name="ask_compare_adr">प्रति राउंड डैमेज</string>
+    <string name="ask_compare_wins">जीत</string>
+    <string name="ask_compare_losses">हार</string>
+    <string name="ask_compare_points">अंक</string>
+    <string name="ask_compare_win_rate">जीत का प्रतिशत</string>
+    <string name="ask_compare_score">स्कोर</string>
+</resources>

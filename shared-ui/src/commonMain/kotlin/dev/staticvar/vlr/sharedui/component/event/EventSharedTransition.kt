@@ -30,6 +30,12 @@ private data class EventTransitionScope(
 @OptIn(ExperimentalSharedTransitionApi::class)
 private val LocalEventTransitionScope = compositionLocalOf<EventTransitionScope?> { null }
 
+/** Excludes event previews in a modal from the screen's shared transitions. */
+@Composable
+public fun WithoutEventTransitions(content: @Composable () -> Unit) {
+  CompositionLocalProvider(LocalEventTransitionScope provides null, content = content)
+}
+
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 public fun ProvideEventTransitionScope(

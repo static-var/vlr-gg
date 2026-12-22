@@ -23,11 +23,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -46,37 +43,33 @@ class EventWidgetEngineTest {
   private val json = Json { ignoreUnknownKeys = true }
 
   @Test
-  fun cancellationDuringBaseOrOptionalDetailsDoesNotReachTheStoreCallback() = runTest {
-    for (cancelledPath in listOf("/api/v1/events/3122", "/api/v1/matches/777919")) {
-      val started = CompletableDeferred<Unit>()
-      val release = CompletableDeferred<Unit>()
-      val client = widgetTestClient { path, _, _ ->
-        if (path == cancelledPath) {
-          started.complete(Unit)
-          release.await()
-        }
-        WidgetTestResponse(if (path == "/api/v1/events/3122") readWidgetFixture("event-3122.json") else "{}")
-      }
-      val storedRecords = mutableListOf<WidgetRefreshResult.Store>()
-      var refreshCompleted = false
-      val callingJob = async {
-        val result = engine(client, eventNow).refresh(eventRequest(), WidgetCacheCodec.encode(eventRecord(eventData())))
-        if (result is WidgetRefreshResult.Store) storedRecords += result
-        refreshCompleted = true
-      }
-      try {
-        withContext(Dispatchers.Default) { withTimeout(5_000) { started.await() } }
-        assertFalse(release.isCompleted)
-        callingJob.cancelAndJoin()
-        assertTrue(callingJob.isCancelled)
-        assertFailsWith<CancellationException> { callingJob.await() }
-        assertFalse(refreshCompleted)
-        assertEquals(emptyList(), storedRecords)
-      } finally {
-        release.complete(Unit)
-        callingJob.cancelAndJoin()
-        client.close()
-      }
+  fun cancellationDuringEventRequestDoesNotReachTheStoreCallback() = runTest {
+    val started = CompletableDeferred<Unit>()
+    val release = CompletableDeferred<Unit>()
+    val client = widgetTestClient { _, _, _ ->
+      started.complete(Unit)
+      release.await()
+      WidgetTestResponse(scheduledEvent)
+    }
+    val storedRecords = mutableListOf<WidgetRefreshResult.Store>()
+    var refreshCompleted = false
+    val callingJob = async {
+      val result = engine(client, eventNow).refresh(eventRequest(), WidgetCacheCodec.encode(eventRecord(eventData())))
+      if (result is WidgetRefreshResult.Store) storedRecords += result
+      refreshCompleted = true
+    }
+    try {
+      withContext(Dispatchers.Default) { withTimeout(5_000) { started.await() } }
+      assertFalse(release.isCompleted)
+      callingJob.cancelAndJoin()
+      assertTrue(callingJob.isCancelled)
+      assertFailsWith<CancellationException> { callingJob.await() }
+      assertFalse(refreshCompleted)
+      assertEquals(emptyList(), storedRecords)
+    } finally {
+      release.complete(Unit)
+      callingJob.cancelAndJoin()
+      client.close()
     }
   }
 
@@ -141,32 +134,26 @@ class EventWidgetEngineTest {
   }
 
   @Test
-  fun eventRefreshLoadsTheBaseThenOnlyTheSelectedDetail() = runTest {
+  fun eventRefreshLoadsLiveMapsInOneAuthenticatedRequest() = runTest {
     val paths = mutableListOf<String>()
     val headers = mutableListOf<String>()
-    val payload = json.parseToJsonElement(readWidgetFixture("event-2766.json")).jsonObject
-    val liveFinal = JsonObject(
-      payload + (
-        "matches" to JsonArray(
-          payload.getValue("matches").jsonArray.map { element ->
-            val match = element.jsonObject
-            if (match["id"] == JsonPrimitive("754737")) {
-              JsonObject(match + ("status" to JsonPrimitive("live")))
-            } else {
-              element
-            }
-          },
-        )
-        ),
-    ).toString()
+    val liveFinal = """
+      {"event_id":"2766","name":"Valorant Champions 2026","status":"ongoing",
+       "live":[{"id":null,"vlr_match_id":"754737","status":"live","stage":"Playoffs",
+         "label":"Grand Final","best_of":5,
+         "teams":[{"name":"LOUD","score":3},{"name":"Team Vitality","score":1}],
+         "maps":[
+           {"name":"Summit","number":1,"status":"completed","scores":[13,5]},
+           {"name":"Lotus","number":2,"status":"completed","scores":[7,13]},
+           {"name":"Sunset","number":3,"status":"completed","scores":[13,8]},
+           {"name":"Haven","number":4,"status":"live","scores":[12,9]},
+           {"name":"Abyss","number":5,"status":"upcoming","scores":[null,null],"decider":true}
+         ]}]}
+    """.trimIndent()
     val client = widgetTestClient { path, authorization, appName ->
       paths += path
       headers += "$authorization|$appName"
-      when (path) {
-        "/api/v1/events/2766" -> WidgetTestResponse(liveFinal)
-        "/api/v1/matches/754737" -> WidgetTestResponse(readWidgetFixture("match-754737.json"))
-        else -> WidgetTestResponse("", HttpStatusCode.NotFound)
-      }
+      WidgetTestResponse(liveFinal)
     }
     try {
       val request = eventRequest("2766")
@@ -182,7 +169,7 @@ class EventWidgetEngineTest {
       assertEquals(Instant.parse("2026-10-20T12:15:00Z"), saved.fetchAfter)
       val data = assertIs<CachedValue.Event>(saved.value).value
       assertEquals("Valorant Champions 2026", data.event.title)
-      assertEquals(34, data.matches.size)
+      assertEquals(1, data.matches.size)
       assertEquals("754737", data.detail?.matchId)
       assertEquals(listOf("Summit", "Lotus", "Sunset", "Haven", "Abyss"), data.detail?.maps?.map { it.name })
       assertEquals(WidgetSeriesFormat.Bo5, data.matches.single { it.fixture.id == "754737" }.fixture.format)
@@ -206,44 +193,39 @@ class EventWidgetEngineTest {
         assertEquals("Scores hidden · Grand Final", hero.context)
         assertEquals("Live", hero.liveLabel)
       }
-      assertEquals(listOf("/api/v1/events/2766", "/api/v1/matches/754737"), paths)
-      assertEquals(listOf("test-token|dev.staticvar.vlr", "test-token|dev.staticvar.vlr"), headers)
+      assertEquals(listOf("/api/v1/widgets/events/2766"), paths)
+      assertEquals(listOf("test-token|dev.staticvar.vlr"), headers)
     } finally {
       client.close()
     }
   }
 
   @Test
-  fun eventOptionalDetailFailureKeepsFreshBaseData() = runTest {
-    for (response in listOf(
-      WidgetTestResponse("", HttpStatusCode.ServiceUnavailable),
-      WidgetTestResponse("not json"),
-    )) {
-      val paths = mutableListOf<String>()
-      val client = widgetTestClient { path, _, _ ->
-        paths += path
-        if (path == "/api/v1/events/3122") WidgetTestResponse(readWidgetFixture("event-3122.json")) else response
-      }
-      try {
-        val engine = engine(client, eventNow)
-        val result = assertIs<WidgetRefreshResult.Store>(engine.refresh(eventRequest(), null))
-        val saved = assertNotNull(WidgetCacheCodec.decode(result.record, eventKey()))
-        assertEquals(RecordOrigin.Fresh, saved.origin)
-        assertEquals(eventNow, assertIs<CachedValue.Event>(saved.value).fetchedAt)
-        val data = assertIs<CachedValue.Event>(saved.value).value
-        assertEquals(78, data.matches.size)
-        assertNull(data.detail)
-        val frame = assertIs<FavoriteWidgetFrame.Event>(engine.project(eventRequest(), result.record, locale).frame)
-        val hero = assertIs<VisibleEventText.Scheduled>(
-          assertIs<EventDisplayBody.Visible>(frame.medium.body).state,
-        ).hero
-        assertEquals("CGN Esports vs Joblife", hero.lead)
-        assertEquals("Tomorrow", hero.day)
-        assertEquals("4:00\u202FPM", hero.time)
-        assertEquals(listOf("/api/v1/events/3122", "/api/v1/matches/777919"), paths)
-      } finally {
-        client.close()
-      }
+  fun eventWithoutMapsStillShowsTheNextMatch() = runTest {
+    val paths = mutableListOf<String>()
+    val client = widgetTestClient { path, _, _ ->
+      paths += path
+      WidgetTestResponse(scheduledEvent)
+    }
+    try {
+      val engine = engine(client, eventNow)
+      val result = assertIs<WidgetRefreshResult.Store>(engine.refresh(eventRequest(), null))
+      val saved = assertNotNull(WidgetCacheCodec.decode(result.record, eventKey()))
+      assertEquals(RecordOrigin.Fresh, saved.origin)
+      val data = assertIs<CachedValue.Event>(saved.value).value
+      assertEquals(2, data.matches.size)
+      assertTrue(data.detail?.maps.isNullOrEmpty())
+      assertEquals("Group A", data.groups.single().name)
+      assertEquals("4915", data.groups.single().rows.single().team.id)
+      assertEquals("Champion", data.prizes.single().team.name)
+      val frame = assertIs<FavoriteWidgetFrame.Event>(engine.project(eventRequest(), result.record, locale).frame)
+      val hero = assertIs<VisibleEventText.Scheduled>(assertIs<EventDisplayBody.Visible>(frame.medium.body).state).hero
+      assertEquals("CGN Esports vs Joblife", hero.lead)
+      assertEquals("Tomorrow", hero.day)
+      assertEquals("4:00\u202FPM", hero.time)
+      assertEquals(listOf("/api/v1/widgets/events/3122"), paths)
+    } finally {
+      client.close()
     }
   }
 
@@ -256,7 +238,7 @@ class EventWidgetEngineTest {
       WidgetTestResponse("", HttpStatusCode.ServiceUnavailable),
       WidgetTestResponse("not json"),
       WidgetTestResponse("{}"),
-      WidgetTestResponse(readWidgetFixture("event-2766.json")),
+      WidgetTestResponse("""{"event_id":"2766","name":"Other","status":"ongoing"}"""),
     )) {
       val paths = mutableListOf<String>()
       val client = widgetTestClient { path, _, _ ->
@@ -280,7 +262,7 @@ class EventWidgetEngineTest {
         )
         assertEquals(WidgetTap.Event("3122"), frame.tap)
         assertEquals("Project Blender 2026", frame.medium.header.title)
-        assertEquals(listOf("/api/v1/events/3122"), paths)
+        assertEquals(listOf("/api/v1/widgets/events/3122"), paths)
       } finally {
         client.close()
       }
@@ -288,31 +270,22 @@ class EventWidgetEngineTest {
   }
 
   @Test
-  fun eventRefreshEncodesEventAndSelectedMatchPathSegments() = runTest {
-    val id = "3122/part?#"
+  fun eventRefreshValidatesTheEventAndKeepsTeamPreferencesLocal() = runTest {
+    val id = "3122"
     val paths = mutableListOf<String>()
-    val payload = readWidgetFixture("event-3122.json")
-      .replace("\"3122\"", "\"3122/part?#\"")
-      .replace("\"777919\"", "\"777919/part?#\"")
     val client = widgetTestClient { path, _, _ ->
       paths += path
-      when (path) {
-        "/api/v1/events/3122%2Fpart%3F%23" -> WidgetTestResponse(payload)
-        "/api/v1/matches/777919%2Fpart%3F%23" -> WidgetTestResponse("{}")
-        else -> WidgetTestResponse("", HttpStatusCode.NotFound)
-      }
+      WidgetTestResponse(scheduledEvent)
     }
     try {
       val engine = engine(client, eventNow)
-      val request = eventRequest(id)
+      engine.refresh(eventRequest("3122/part?#"), null)
+      assertTrue(paths.isEmpty())
+      val request = eventRequest(id, teams = listOf("2", "2", "0", "01", "x", "12345678901", "4915"))
       val result = assertIs<WidgetRefreshResult.Store>(engine.refresh(request, null))
       val saved = assertNotNull(WidgetCacheCodec.decode(result.record, eventKey(id)))
       assertEquals(RecordOrigin.Fresh, saved.origin)
-      assertEquals("777919/part?#", assertIs<CachedValue.Event>(saved.value).value.detail?.matchId)
-      assertEquals(
-        listOf("/api/v1/events/3122%2Fpart%3F%23", "/api/v1/matches/777919%2Fpart%3F%23"),
-        paths,
-      )
+      assertEquals(listOf("/api/v1/widgets/events/3122"), paths)
       assertEquals(WidgetTap.Event(id), engine.project(request, result.record, locale).frame.tap)
     } finally {
       client.close()
@@ -508,7 +481,7 @@ class EventWidgetEngineTest {
     val paths = mutableListOf<String>()
     val client = widgetTestClient { path, _, _ ->
       paths += path
-      WidgetTestResponse(if (path == "/api/v1/events/3122") readWidgetFixture("event-3122.json") else "{}")
+      WidgetTestResponse(scheduledEvent)
     }
     try {
       val engine = engine(client, at)
@@ -521,9 +494,11 @@ class EventWidgetEngineTest {
       val frame = assertIs<FavoriteWidgetFrame.Event>(projection.frame)
       val hero = assertIs<VisibleEventText.Scheduled>(assertIs<EventDisplayBody.Visible>(frame.medium.body).state).hero
       assertEquals("TEAM GEORGE vs Natus Vincere", hero.lead)
+      assertNull(hero.tap)
+      assertEquals(WidgetTap.Event("3122"), frame.tap)
       assertEquals("Today", hero.day)
       assertEquals("6:30\u202FPM", hero.time)
-      assertEquals(listOf("/api/v1/events/3122", "/api/v1/matches/777925"), paths)
+      assertEquals(listOf("/api/v1/widgets/events/3122"), paths)
     } finally {
       client.close()
     }
@@ -532,16 +507,14 @@ class EventWidgetEngineTest {
   @Test
   fun eventRefreshUsesTheSuppliedZoneForTheBetweenCutoff() = runTest {
     val payload = """
-      {"id":"3122","title":"Event","status":"ongoing",
-       "teams":[{"id":"a","name":"Alpha"},{"id":"b","name":"Bravo"}],
-       "matches":[
-         {"id":"last","date":"2026-10-20","time":"00:00:01","status":"completed",
-          "teams":[{"name":"Alpha","score":2},{"name":"Bravo","score":1}]},
-         {"id":"next","date":"2026-10-20","time":"20:00:00","status":"upcoming",
+      {"event_id":"3122","name":"Event","status":"ongoing",
+       "recent":[{"id":"1","day":"2026-10-20","start_time":"2026-10-20T00:00:01Z","status":"completed",
+          "teams":[{"name":"Alpha","score":2},{"name":"Bravo","score":1}]}],
+       "upcoming":[{"id":"2","day":"2026-10-20","start_time":"2026-10-20T20:00:00Z","status":"upcoming",
           "teams":[{"name":"Alpha"},{"name":"Bravo"}]}]}
     """.trimIndent()
     val client = widgetTestClient { path, _, _ ->
-      if (path == "/api/v1/events/3122") {
+      if (path == "/api/v1/widgets/events/3122") {
         WidgetTestResponse(payload)
       } else {
         WidgetTestResponse("", HttpStatusCode.NotFound)
@@ -597,7 +570,7 @@ class EventWidgetEngineTest {
     val lock = Mutex()
     val client = widgetTestClient { path, _, _ ->
       lock.withLock { paths += path }
-      WidgetTestResponse(if (path == "/api/v1/events/3122") readWidgetFixture("event-3122.json") else "{}")
+      WidgetTestResponse(scheduledEvent)
     }
     try {
       val engine = engine(client, eventNow)
@@ -618,8 +591,7 @@ class EventWidgetEngineTest {
       assertIs<FavoriteWidgetFrame.Event>(projection.frame)
       assertEquals(expectedKey, projection.key)
       assertEquals(1L, projection.recordRevision)
-      assertEquals(setOf("/api/v1/events/3122", "/api/v1/matches/777919"), paths.toSet())
-      assertEquals(2, paths.size)
+      assertEquals(listOf("/api/v1/widgets/events/3122"), paths)
     } finally {
       client.close()
     }
@@ -630,9 +602,9 @@ class EventWidgetEngineTest {
     val completion = eventNow + 60.seconds
     for (succeeds in listOf(true, false)) {
       var clockReads = 0
-      val client = widgetTestClient { path, _, _ ->
+      val client = widgetTestClient { _, _, _ ->
         if (succeeds) {
-          WidgetTestResponse(if (path == "/api/v1/events/3122") readWidgetFixture("event-3122.json") else "{}")
+          WidgetTestResponse(scheduledEvent)
         } else {
           WidgetTestResponse("", HttpStatusCode.ServiceUnavailable)
         }
@@ -664,6 +636,18 @@ class EventWidgetEngineTest {
     }
   }
 
+  private val scheduledEvent = """
+    {"event_id":"3122","name":"Project Blender 2026","status":"ongoing",
+     "upcoming":[
+       {"day":"2026-10-21","start_time":"2026-10-21T16:00:00Z","status":"upcoming",
+        "teams":[{"name":"CGN Esports"},{"name":"Joblife"}]},
+       {"id":"777925","vlr_match_id":"invalid","day":"2026-10-21","start_time":"2026-10-21T18:30:00Z","status":"upcoming",
+        "teams":[{"name":"TEAM GEORGE"},{"name":"Natus Vincere","vlr_team_id":"4915"}]}],
+     "groups":[{"name":"Group A","rows":[{"rank":1,"team":{"name":"Natus Vincere","vlr_team_id":"4915"},
+        "wins":2,"losses":1,"map_difference":3}]}],
+     "placements":[{"place":1,"place_to":1,"team":{"name":"Champion"}}]}
+  """.trimIndent()
+
   private val eventNow = Instant.parse("2026-10-20T12:00:00Z")
 
   private fun eventKey(id: String = "3122"): WidgetKey =
@@ -685,9 +669,7 @@ class EventWidgetEngineTest {
     TimeZone.UTC,
   )
 
-  private fun eventData(id: String = "3122"): EventData = EventWidgetMapper.normalize(
-    WidgetWireDecoders.event(json.parseToJsonElement(readWidgetFixture("event-$id.json")), id, eventNow),
-  )
+  private fun eventData(id: String = "3122"): EventData = widgetEventFixture(id)
 
   private fun eventRecord(data: EventData, at: Instant = eventNow, revision: Long = 1): WidgetCacheRecord =
     WidgetCacheRecord(

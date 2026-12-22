@@ -34,6 +34,7 @@ public fun homeFeatureModule(): Module = module {
       refreshHomeUseCase = get(),
       networkMonitor = get(),
       favoriteSyncStatus = get(),
+      askRepository = get(),
     )
   }
 }

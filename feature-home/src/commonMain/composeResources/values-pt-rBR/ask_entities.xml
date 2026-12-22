@@ -1,0 +1,9 @@
+<resources>
+    <string name="ask_current_roster">Elenco atual</string>
+    <string name="ask_lineup">Escalação da partida</string>
+    <string name="ask_world_rank">Mundial nº %1$d</string>
+    <string name="ask_region_rank">Regional nº %1$d</string>
+    <string name="ask_record">%1$s V · %2$s D</string>
+    <string name="ask_rounds">Rodadas</string>
+    <string name="ask_event">Evento</string>
+</resources>

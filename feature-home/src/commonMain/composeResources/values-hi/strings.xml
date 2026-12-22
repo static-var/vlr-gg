@@ -1,4 +1,19 @@
 <resources>
+    <string name="ask_hidden">नतीजे छिपे हैं। देखने के लिए स्पॉइलर बटन दबाएँ।</string>
+    <string name="ask_title">पूछें</string>
+    <string name="ask_demo">A2UI डेमो आज़माएँ</string>
+    <string name="ask_demo_title">A2UI डेमो · उदाहरण मैच</string>
+    <string name="ask_hint">किसी टीम, खिलाड़ी, मैच या इवेंट के बारे में पूछें</string>
+    <string name="ask_example">Paper Rex की टीम में कौन-कौन से खिलाड़ी हैं?</string>
+    <string name="ask_loading">जवाब खोजा जा रहा है…</string>
+    <string name="ask_error">जवाब नहीं मिला। फिर से कोशिश करें।</string>
+    <string name="ask_rate_limit">बहुत सारे सवाल पूछे गए हैं। थोड़ी देर बाद फिर से कोशिश करें।</string>
+    <string name="ask_close">बंद करें</string>
+    <string name="ask_retry">फिर से कोशिश करें</string>
+    <string name="ask_new">नया सवाल</string>
+    <string name="ask_send">भेजें</string>
+    <string name="ask_limit">ज़्यादा से ज़्यादा 2,000 अक्षर लिखें।</string>
+    <string name="ask_stat_unavailable">उपलब्ध नहीं है</string>
     <string name="browse_events">इवेंट देखें</string>
     <string name="browse_matches">मैच देखें</string>
     <string name="events">इवेंट</string>

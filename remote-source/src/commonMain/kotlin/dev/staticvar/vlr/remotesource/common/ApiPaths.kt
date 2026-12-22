@@ -6,8 +6,11 @@ package dev.staticvar.vlr.remotesource.common
 
 /** Centralized endpoint path constants. */
 object ApiPaths {
+  const val ASK = "/api/v1/ask/"
   const val EVENTS = "/api/v1/events/"
   fun event(id: String) = "/api/v1/events/$id"
+  fun teamWidget(id: String) = "/api/v1/widgets/teams/$id"
+  fun eventWidget(id: String) = "/api/v1/widgets/events/$id"
 
   const val MATCHES = "/api/v1/matches/"
   fun match(id: String) = "/api/v1/matches/$id"

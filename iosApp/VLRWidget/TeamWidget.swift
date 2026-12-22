@@ -241,7 +241,7 @@ struct TeamWidgetView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: historyLabel(content)).font(.system(size: 12)).foregroundStyle(palette.secondary).padding(.bottom, 2)
                 ForEach(Array(content.historyRows.enumerated()), id: \.offset) { index, result in
-                    historyRow(result).widgetLink(to: VLRWidgetContract.matchURL(id: result.id)).overlay(alignment: .top) {
+                    historyRow(result).widgetLink(to: favoriteMatchURL(result.id, fallback: content.widgetURL)).overlay(alignment: .top) {
                         if index > 0 { Rectangle().fill(palette.border.opacity(0.35)).frame(height: 0.5) }
                     }
                 }
@@ -282,7 +282,7 @@ struct TeamWidgetView: View {
                 if !compact { Text(verbatim: mapSubtitle(map)).font(.system(size: 12)).foregroundStyle(palette.secondary).lineLimit(1) }
             }
             Spacer(minLength: 0)
-            Text(verbatim: map.score?.text ?? widgetString("Next", locale: locale)).font(.system(size: 17)).monospacedDigit()
+            Text(verbatim: map.scoreLabel(locale: locale)).font(.system(size: 17)).monospacedDigit()
                 .foregroundStyle(map.status == .live ? palette.accent : map.status == .won ? palette.ink : palette.secondary)
                 .widgetAccentable(map.status == .live)
         }.frame(height: compact ? 30 : 52)
@@ -292,6 +292,7 @@ struct TeamWidgetView: View {
         let pick: String
         switch map.pick {
         case .team(let name), .opponent(let name): pick = widgetString("%@ pick", locale: locale, name)
+        case .unknown: pick = ""
         case .decider: pick = widgetString("Decider", locale: locale)
         }
         let status: String
@@ -301,7 +302,7 @@ struct TeamWidgetView: View {
         case .live: status = widgetString("Playing now", locale: locale)
         case .next: status = widgetString("Next", locale: locale)
         }
-        return pick + " · " + status
+        return pick.isEmpty ? status : pick + " · " + status
     }
 
 }

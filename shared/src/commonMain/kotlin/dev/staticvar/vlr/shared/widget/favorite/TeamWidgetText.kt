@@ -100,7 +100,7 @@ internal object TeamWidgetText {
   ): TeamPresentation {
     val rows = if (large) {
       TeamWidgetRules.history(content).map {
-        NeutralTeamRowText(logoMark(it.opponent), it.opponent.name, dayText(it.day, locale), WidgetTap.Match(it.id))
+        NeutralTeamRowText(logoMark(it.opponent), it.opponent.name, dayText(it.day, locale), matchTap(it.id))
       }
     } else {
       emptyList()
@@ -166,7 +166,7 @@ internal object TeamWidgetText {
         opponent = state.fixture.opponent?.let(::logoMark),
         liveLabel = locale.text(WidgetTextKey.Live),
         below = if (pills.isEmpty()) TeamLiveBelow.Context(context(state.fixture)) else TeamLiveBelow.Pills(pills),
-        tap = WidgetTap.Match(state.fixture.id),
+        tap = matchTap(state.fixture.id),
       )
     }
 
@@ -185,7 +185,7 @@ internal object TeamWidgetText {
         value = it.score?.text ?: "–",
         context = dotJoin(dayText(it.day, locale), locale.text(WidgetTextKey.NoMatchScheduled)),
         opponent = logoMark(it.opponent),
-        tap = WidgetTap.Match(it.id),
+        tap = matchTap(it.id),
       )
     } ?: emptyHero(locale)
   }
@@ -202,7 +202,7 @@ internal object TeamWidgetText {
         context = dotJoin(locale.text(WidgetTextKey.ScoresHidden), state.fixture.format?.label),
         liveLabel = locale.text(WidgetTextKey.Live),
         opponent = state.fixture.opponent?.let(::logoMark),
-        tap = WidgetTap.Match(state.fixture.id),
+        tap = matchTap(state.fixture.id),
       )
 
       is HiddenTeamState.Idle -> state.latest?.let {
@@ -211,7 +211,7 @@ internal object TeamWidgetText {
           dayText(it.day, locale),
           locale.text(WidgetTextKey.HiddenNoMatchScheduled),
           logoMark(it.opponent),
-          WidgetTap.Match(it.id),
+          matchTap(it.id),
         )
       } ?: emptyHero(locale).let { NeutralTeamHeroText.Idle(it.lead, it.value, it.context, null, null) }
     }
@@ -236,7 +236,7 @@ internal object TeamWidgetText {
         context(fixture)
       },
       opponent = fixture.opponent?.let(::logoMark) ?: LogoMark.Undecided,
-      tap = WidgetTap.Match(fixture.id),
+      tap = matchTap(fixture.id),
     )
   }
 
@@ -253,7 +253,7 @@ internal object TeamWidgetText {
             if (compact) null else WidgetSeriesRules.mapSubtitle(it, locale),
             WidgetSeriesRules.mapScoreText(it, locale),
             pillTone(it.status),
-            WidgetTap.Match(live.fixture.id),
+            matchTap(live.fixture.id),
           )
         },
         compact,
@@ -267,7 +267,7 @@ internal object TeamWidgetText {
         locale.text(if (it.result == ResultKind.Win) WidgetTextKey.WinMark else WidgetTextKey.LossMark),
         it.score?.text ?: "–",
         if (it.result == ResultKind.Win) ResultTone.Win else ResultTone.Loss,
-        WidgetTap.Match(it.id),
+        matchTap(it.id),
       )
     }
     return rows.takeIf { it.isNotEmpty() }?.let {

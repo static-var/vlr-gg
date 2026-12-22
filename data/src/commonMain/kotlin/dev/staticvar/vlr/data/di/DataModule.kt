@@ -7,6 +7,7 @@ package dev.staticvar.vlr.data.di
 import com.russhwolf.settings.Settings
 import dev.staticvar.vlr.data.cache.LocalizedRegionLabelStore
 import dev.staticvar.vlr.data.cache.RegionLabelStore
+import dev.staticvar.vlr.data.repository.AskRepositoryImpl
 import dev.staticvar.vlr.data.repository.CacheCleanupRepositoryImpl
 import dev.staticvar.vlr.data.repository.CircuitStandingsRepositoryImpl
 import dev.staticvar.vlr.data.repository.EventRepositoryImpl
@@ -20,6 +21,7 @@ import dev.staticvar.vlr.data.repository.PlayerRepositoryImpl
 import dev.staticvar.vlr.data.repository.RankingsRepositoryImpl
 import dev.staticvar.vlr.data.repository.TeamRankingProfileRepositoryImpl
 import dev.staticvar.vlr.data.repository.TeamRepositoryImpl
+import dev.staticvar.vlr.domain.repository.AskRepository
 import dev.staticvar.vlr.domain.repository.CacheCleanupRepository
 import dev.staticvar.vlr.domain.repository.CircuitStandingsRepository
 import dev.staticvar.vlr.domain.repository.EventRepository
@@ -56,6 +58,7 @@ fun dataModule(): Module = module {
       currentLanguageTag = languageProvider::currentLanguageTag,
     )
   }
+  single<AskRepository> { AskRepositoryImpl(source = get()) }
   single<CacheCleanupRepository> { CacheCleanupRepositoryImpl(database = get(), dispatchers = get()) }
   single<FavoriteScheduleRepository> { FavoriteScheduleRepositoryImpl(database = get(), dispatchers = get()) }
   single<FavoriteSyncStateRepository> { FavoriteSyncStateRepositoryImpl(database = get(), dispatchers = get()) }

@@ -65,17 +65,7 @@ struct EventWidgetData: Codable, Equatable, Sendable {
     let matches: [EventWidgetMatch]
     let groups: [EventWidgetGroup]
     let prizes: [EventWidgetPrize]
-    let detail: EventWidgetMatchDetail?
-    func adding(_ detail: EventWidgetMatchDetail, participants: WidgetMatchPair, format: WidgetSeriesFormat?) -> Self {
-        let updated = matches.map { match in
-            guard match.fixture.id == detail.matchID else { return match }
-            let old = match.fixture
-            let fixture = EventWidgetFixture(id: old.id, participants: participants, start: old.start, day: old.day,
-                round: old.round, stage: old.stage, format: format)
-            return EventWidgetMatch(fixture: fixture, phase: match.phase)
-        }
-        return Self(event: event, matches: updated, groups: groups, prizes: prizes, detail: detail)
-    }
+    var detail: EventWidgetMatchDetail?
 }
 
 
@@ -116,17 +106,17 @@ struct EventWidgetContent: Equatable {
         switch body {
         case .visible(let state):
             switch state {
-            case .scheduled(let hero, _): return VLRWidgetContract.matchURL(id: hero.fixture.id)
-            case .live(let hero, _): return VLRWidgetContract.matchURL(id: hero.fixture.id)
-            case .between(let hero, _): return VLRWidgetContract.matchURL(id: hero.last.matchID)
+            case .scheduled(let hero, _): return favoriteMatchURL(hero.fixture.id, fallback: widgetURL)
+            case .live(let hero, _): return favoriteMatchURL(hero.fixture.id, fallback: widgetURL)
+            case .between(let hero, _): return favoriteMatchURL(hero.last.matchID, fallback: widgetURL)
             case .finished(.champion(let team, _), _):
                 return team.id.map { VLRWidgetContract.detailsURL(kind: "team", id: $0) } ?? widgetURL
             case .gap, .finished(.unconfirmed, _): return widgetURL
             }
         case .hidden(let state):
             switch state {
-            case .scheduled(let hero, _): return VLRWidgetContract.matchURL(id: hero.fixture.id)
-            case .live(let hero, _): return VLRWidgetContract.matchURL(id: hero.fixture.id)
+            case .scheduled(let hero, _): return favoriteMatchURL(hero.fixture.id, fallback: widgetURL)
+            case .live(let hero, _): return favoriteMatchURL(hero.fixture.id, fallback: widgetURL)
             case .gap, .finished: return widgetURL
             }
         }

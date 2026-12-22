@@ -1,0 +1,13 @@
+<resources>
+    <string name="ask_compare_description">%1$s. %2$s %3$s. %4$s %5$s.</string>
+    <string name="ask_compare_kills">Öldürme</string>
+    <string name="ask_compare_deaths">Ölüm</string>
+    <string name="ask_compare_assists">Asist</string>
+    <string name="ask_compare_acs">Ort. çatışma puanı</string>
+    <string name="ask_compare_adr">Tur başına hasar</string>
+    <string name="ask_compare_wins">Galibiyet</string>
+    <string name="ask_compare_losses">Mağlubiyet</string>
+    <string name="ask_compare_points">Puan</string>
+    <string name="ask_compare_win_rate">Kazanma oranı</string>
+    <string name="ask_compare_score">Skor</string>
+</resources>
