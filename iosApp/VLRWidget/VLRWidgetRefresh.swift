@@ -272,6 +272,7 @@ struct WidgetRefreshService {
         }
 
         let entities = lockScreen ? try await entityMatches(source.favorites) : nil
+        var aggregateFailure: Error?
         let candidates: [UpcomingMatch]
         if let entities, !entities.needsFallback {
             candidates = entities.matches
@@ -285,6 +286,7 @@ struct WidgetRefreshService {
             } catch {
                 try Task.checkCancellation()
                 guard let entities, !entities.matches.isEmpty else { throw error }
+                aggregateFailure = error
                 candidates = entities.matches
             }
         }
@@ -333,11 +335,15 @@ struct WidgetRefreshService {
             .filter { $0.status == .completed }
             .sorted { ($0.startTime ?? .distantPast) > ($1.startTime ?? .distantPast) }
             .prefix(Self.resultLimit)
-        return source.withRefreshedMatches(
+        let updated = source.withRefreshedMatches(
             matches.filter { $0.status != .completed },
             results: Array(results),
             at: now
         )
+        if let aggregateFailure, case .noMatches = LockScreenMatchState.make(snapshot: updated, now: now) {
+            throw aggregateFailure
+        }
+        return updated
     }
 }
 

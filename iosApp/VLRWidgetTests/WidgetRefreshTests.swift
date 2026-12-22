@@ -515,6 +515,22 @@ final class WidgetRefreshTests: XCTestCase {
         XCTAssertEqual(match.id, "43")
     }
 
+    func testFailedAggregateWithOnlyExpiredRowsDoesNotReplaceCache() async throws {
+        let source = snapshot(favorites: .init(matchIds: [], teamIds: ["88"], eventIds: ["77"], playerIds: []))
+        let recorder = RequestRecorder(responses: [
+            "/api/v1/widgets/events/77": .ok("""
+                {"event_id":"77","name":"Cup","status":"ongoing","upcoming":[
+                    {"vlr_match_id":"43","status":"upcoming","teams":[],"start_time":"2020-01-01T00:00:00Z"}]}
+                """)
+        ])
+        do {
+            _ = try await WidgetRefreshService(api: recorder.client(), lockScreen: true).refresh(source: source)
+            XCTFail("Expected the failed refresh to keep the cache")
+        } catch {
+            XCTAssertEqual(recorder.requestPaths.last, favoriteMatchesPath)
+        }
+    }
+
     func testFailedAggregatePreservesLiveRowsFromOtherFavorites() async throws {
         let source = snapshot(favorites: .init(matchIds: [], teamIds: ["88"], eventIds: ["77"], playerIds: []))
         let recorder = RequestRecorder(responses: [
