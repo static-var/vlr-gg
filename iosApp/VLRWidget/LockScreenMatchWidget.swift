@@ -37,22 +37,27 @@ struct LockScreenMatchProvider: TimelineProvider {
             let outcome = await WidgetRefreshCoordinator.shared.refresh(
                 repository: repository, service: refreshService, now: .now
             )
-            let snapshot = validatedSnapshot(outcome.snapshot, originalSignature: signature)
-            var fallback: UpcomingMatchesSnapshot?
-            if case .retry = outcome, let current = repository.loadSource(), current.sourceSignature == signature {
-                fallback = repository.loadRefreshedSnapshot(for: current) ?? current
-            }
-            completion(Self.timeline(snapshot: snapshot, now: .now, refreshDate: outcome.refreshDate, fallback: fallback))
+            completion(validatedTimeline(outcome, originalSignature: signature, now: .now))
         }
     }
 
-    func validatedSnapshot(_ refreshed: UpcomingMatchesSnapshot?, originalSignature: String?) -> UpcomingMatchesSnapshot? {
-        guard let current = repository.loadSource() else { return nil }
-        guard current.sourceSignature == originalSignature, let refreshed,
+    func validatedTimeline(
+        _ outcome: WidgetRefreshOutcome, originalSignature: String?, now: Date
+    ) -> Timeline<LockScreenMatchEntry> {
+        let current = repository.loadSource()
+        guard let current, current.sourceSignature == originalSignature, let refreshed = outcome.snapshot,
               refreshed.clientId == current.clientId, refreshed.favorites == current.favorites else {
-            return repository.loadRefreshedSnapshot(for: current) ?? current
+            let latest = current.flatMap { repository.loadRefreshedSnapshot(for: $0) ?? $0 }
+            return Self.timeline(snapshot: latest, now: now, refreshDate: outcome.refreshDate)
         }
-        return refreshed.usingConfiguration(from: current)
+        var fallback: UpcomingMatchesSnapshot?
+        if case .retry(_, _, let cached) = outcome {
+            fallback = cached?.usingConfiguration(from: current)
+        }
+        return Self.timeline(
+            snapshot: refreshed.usingConfiguration(from: current), now: now,
+            refreshDate: outcome.refreshDate, fallback: fallback
+        )
     }
 
     static func timeline(

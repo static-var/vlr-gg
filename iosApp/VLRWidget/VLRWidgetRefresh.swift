@@ -132,18 +132,18 @@ struct WidgetSnapshotRepository {
 
 enum WidgetRefreshOutcome: Equatable {
     case available(snapshot: UpcomingMatchesSnapshot, refreshAfter: Date)
-    case retry(snapshot: UpcomingMatchesSnapshot?, refreshAfter: Date)
+    case retry(snapshot: UpcomingMatchesSnapshot?, refreshAfter: Date, fallback: UpcomingMatchesSnapshot? = nil)
 
     var snapshot: UpcomingMatchesSnapshot? {
         switch self {
         case .available(let snapshot, _): snapshot
-        case .retry(let snapshot, _): snapshot
+        case .retry(let snapshot, _, _): snapshot
         }
     }
 
     var refreshDate: Date {
         switch self {
-        case .available(_, let refreshAfter), .retry(_, let refreshAfter): refreshAfter
+        case .available(_, let refreshAfter), .retry(_, let refreshAfter, _): refreshAfter
         }
     }
 }
@@ -177,15 +177,26 @@ actor WidgetRefreshCoordinator {
         return await refresh(repository: repository, service: service, source: source, cached: refreshed ?? source, now: now)
     }
 
+    private func retryOutcome(
+        partial: UpcomingMatchesSnapshot?, cached: UpcomingMatchesSnapshot, now: Date, deadline: Date
+    ) -> WidgetRefreshOutcome {
+        guard let partial else { return .retry(snapshot: cached, refreshAfter: deadline) }
+        let updated = Set((partial.matches + partial.results).map(\.id))
+        var fallback = cached
+        fallback.matches.removeAll { updated.contains($0.id) }
+        fallback.results.removeAll { updated.contains($0.id) }
+        if LockScreenMatchState.make(snapshot: partial, now: now) == .noMatches {
+            return .retry(snapshot: fallback, refreshAfter: deadline)
+        }
+        return .retry(snapshot: partial, refreshAfter: deadline, fallback: fallback)
+    }
+
     private func refresh(repository: WidgetSnapshotRepository, service: WidgetRefreshService, source: UpcomingMatchesSnapshot, cached: UpcomingMatchesSnapshot, now: Date) async -> WidgetRefreshOutcome {
         let key = (repository.sourceURL?.absoluteString ?? "") + (repository.refreshedURL?.absoluteString ?? "") + source.sourceSignature
         if let task = pending[key] { return await task.value }
         retries = retries.filter { $0.value.deadline > now }
         if let retry = retries[key] {
-            if let partial = retry.partial, LockScreenMatchState.make(snapshot: partial, now: now) != .noMatches {
-                return .retry(snapshot: partial, refreshAfter: retry.deadline)
-            }
-            return .retry(snapshot: repository.loadBestSnapshot(), refreshAfter: retry.deadline)
+            return retryOutcome(partial: retry.partial, cached: cached, now: now, deadline: retry.deadline)
         }
         let task = Task<WidgetRefreshOutcome, Never> {
             do {
@@ -204,7 +215,8 @@ actor WidgetRefreshCoordinator {
                 let partial = repository.loadSource()?.sourceSignature == source.sourceSignature
                     ? (error as? PartialRefresh)?.snapshot : nil
                 self.retries[key] = (retryAfter, partial)
-                return .retry(snapshot: partial ?? repository.loadBestSnapshot(), refreshAfter: retryAfter)
+                guard let partial else { return .retry(snapshot: repository.loadBestSnapshot(), refreshAfter: retryAfter) }
+                return self.retryOutcome(partial: partial, cached: cached, now: now, deadline: retryAfter)
             }
         }
         pending[key] = task

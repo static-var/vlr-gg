@@ -97,10 +97,14 @@ final class LockScreenMatchWidgetTests: XCTestCase {
         let source = snapshot()
         let refreshed = snapshot(matches: [live()])
         try JSONEncoder().encode(source).write(to: url)
-        XCTAssertEqual(provider.validatedSnapshot(refreshed, originalSignature: source.sourceSignature)?.matches, [live()])
+        let retry = WidgetRefreshOutcome.retry(snapshot: refreshed, refreshAfter: now, fallback: refreshed)
+        func first() -> UpcomingMatchesSnapshot? {
+            provider.validatedTimeline(retry, originalSignature: source.sourceSignature, now: now).entries.first?.snapshot
+        }
+        XCTAssertEqual(first()?.matches, [live()])
         let hidden = snapshot(spoilersHidden: true, matches: [live().withoutScores()])
         try JSONEncoder().encode(hidden).write(to: url)
-        XCTAssertEqual(provider.validatedSnapshot(refreshed, originalSignature: source.sourceSignature), hidden)
+        XCTAssertEqual(first(), hidden)
     }
 
     func testInvalidScoresDoNotProduceNegativeOrOverflowingProgress() {
