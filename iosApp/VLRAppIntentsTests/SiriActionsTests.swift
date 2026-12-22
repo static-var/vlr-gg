@@ -120,6 +120,24 @@ final class SiriActionsTests: XCTestCase {
         let again = try JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: Data(contentsOf: caches[1]))
         XCTAssertEqual(again.snapshot.results.first?.id, "99")
         XCTAssertNil(again.snapshot.results.first?.score1)
+
+        for publishFirst in [true, false] {
+            try data.write(to: url)
+            try JSONEncoder().encode(envelope).write(to: caches[1])
+            var published = hidden
+            published.savedAtEpochMillis = 789
+            let bytes = try JSONEncoder().encode(published)
+            if publishFirst { try WidgetSnapshotStore.write(bytes, to: url, configuration: published) }
+            try await WidgetSnapshotStore.setSpoilersHidden(true, matchesJSON: matchesJSON, snapshotURL: url)
+            if !publishFirst { try WidgetSnapshotStore.write(bytes, to: url, configuration: published) }
+            try await WidgetSnapshotStore.setSpoilersHidden(false, matchesJSON: matchesJSON, snapshotURL: url)
+            let current = try JSONDecoder().decode(VLR.UpcomingMatchesSnapshot.self, from: Data(contentsOf: url))
+            let saved = try JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: Data(contentsOf: caches[1]))
+            XCTAssertEqual(saved.sourceSignature, current.sourceSignature)
+            XCTAssertEqual(saved.completedIDs, ["99"])
+            XCTAssertEqual(saved.snapshot.savedAtEpochMillis, 789)
+            XCTAssertNil(saved.partial?.results.first?.score1)
+        }
     }
 
     private func summary(_ match: UpcomingWidgetMatch?, refreshed: Bool = true) -> String {

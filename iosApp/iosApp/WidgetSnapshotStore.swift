@@ -19,7 +19,7 @@ enum WidgetSnapshotStore {
                         updated.spoilersHidden = enabled
                         updated.matches = enabled ? matches.map { $0.withoutScores() } : matches
                         if enabled { updated.results = snapshot.results.map { $0.withoutScores() } }
-                        try write(JSONEncoder().encode(updated), to: url, configuration: updated, spoilerToggle: true)
+                        try write(JSONEncoder().encode(updated), to: url, configuration: updated)
                     } else if enabled, let snapshotURL {
                         updateRefreshCaches(for: snapshotURL)
                     }
@@ -32,17 +32,15 @@ enum WidgetSnapshotStore {
         }
     }
 
-    private static func write(_ data: Data, to source: URL, configuration: UpcomingMatchesSnapshot, spoilerToggle: Bool = false) throws {
+    static func write(_ data: Data, to source: URL, configuration: UpcomingMatchesSnapshot) throws {
         var failure: NSError?
         var result: Result<Void, Error>?
         NSFileCoordinator().coordinate(writingItemAt: source, options: .forReplacing, error: &failure) { url in
             result = Result {
-                let previous = (configuration.spoilersHidden || spoilerToggle) ? (try? Data(contentsOf: url)) : nil
+                let previous = try? Data(contentsOf: url)
                 try data.write(to: url, options: .atomic)
-                if configuration.spoilersHidden || spoilerToggle {
-                    let old = previous.flatMap { try? JSONDecoder().decode(UpcomingMatchesSnapshot.self, from: $0) }
-                    updateRefreshCaches(for: url, previous: old, configuration: configuration)
-                }
+                let old = previous.flatMap { try? JSONDecoder().decode(UpcomingMatchesSnapshot.self, from: $0) }
+                updateRefreshCaches(for: url, previous: old, configuration: configuration)
             }
         }
         if let failure { throw failure }
@@ -59,12 +57,19 @@ enum WidgetSnapshotStore {
                let data = try? Data(contentsOf: url),
                let cache = try? JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: data),
                cache.sourceSignature == previous.sourceSignature || cache.sourceSignature == configuration.sourceSignature,
-               cache.snapshot.savedAtEpochMillis >= configuration.savedAtEpochMillis {
+               cache.snapshot.savedAtEpochMillis >= configuration.savedAtEpochMillis ||
+                (name == VLRWidgetContract.lockScreenRefreshFilename && cache.completedIDs?.isEmpty == false) {
+                var fallback = cache.snapshot.usingConfiguration(from: configuration)
+                if fallback.savedAtEpochMillis < configuration.savedAtEpochMillis {
+                    fallback = configuration
+                    let finals = cache.completedIDs ?? []
+                    fallback.matches.removeAll { finals.contains($0.id) }
+                }
                 let updated = RefreshedSnapshotEnvelope(
                     completedIDs: cache.completedIDs,
                     partial: cache.partial?.usingConfiguration(from: configuration),
                     sourceSignature: configuration.sourceSignature,
-                    snapshot: cache.snapshot.usingConfiguration(from: configuration)
+                    snapshot: fallback
                 )
                 do {
                     try JSONEncoder().encode(updated).write(to: url, options: .atomic)
