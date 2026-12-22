@@ -606,6 +606,13 @@ class WidgetSnapshotTest {
     suspend fun commit(value: UpcomingMatchesSnapshot) =
       WidgetSnapshotStore.replaceIfUnchanged(context, base, json.encodeToString(value))
     try {
+      val unrelated = second.copy(id = "703", status = "UPCOMING", startTimeEpochMillis = now + 60000)
+      file.writeText(json.encodeToString(source.copy(matches = listOf(first.copy(score1 = 2), second, unrelated))))
+      assertEquals(SnapshotReplaceResult.WRITTEN, commit(earlier))
+      val merged = json.decodeFromString<UpcomingMatchesSnapshot>(requireNotNull(WidgetSnapshotStore.read(context)))
+      assertEquals(listOf(second, unrelated), merged.matches)
+      assertEquals(earlier.results, merged.results)
+
       for ((a, b) in listOf(earlier to later, later to earlier)) {
         file.writeText(base)
         assertEquals(SnapshotReplaceResult.WRITTEN, commit(a))
