@@ -5,7 +5,6 @@
 package dev.staticvar.vlr.shared.widget
 
 import dev.staticvar.vlr.remotesource.common.ApiPaths
-import dev.staticvar.vlr.shared.widget.favorite.WidgetWireDecoders
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
@@ -13,6 +12,7 @@ import io.ktor.http.encodeURLPathPart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
@@ -45,7 +45,7 @@ internal class FavoriteMatchLogos(private val client: HttpClient, private val js
   private suspend fun lookup(match: UpcomingWidgetMatch): LogoIndex? {
     lock.withLock { known[match.id] }?.let { return it }
     val details = try {
-      WidgetWireDecoders.details(json.parseToJsonElement(client.get(ApiPaths.match(match.id.encodeURLPathPart())).bodyAsText()))
+      json.decodeFromString<LogoDetails>(client.get(ApiPaths.match(match.id.encodeURLPathPart())).bodyAsText())
     } catch (cancelled: CancellationException) {
       throw cancelled
     } catch (_: Exception) {
@@ -53,7 +53,7 @@ internal class FavoriteMatchLogos(private val client: HttpClient, private val js
     }
     val index = buildMap {
       details.teams.forEach { team ->
-        val logo = team.logo?.takeIf(String::isNotBlank) ?: return@forEach
+        val logo = team.img?.takeIf(String::isNotBlank) ?: return@forEach
         teamKeys(team.id, team.name).forEach { put(it, logo) }
       }
     }
@@ -62,6 +62,12 @@ internal class FavoriteMatchLogos(private val client: HttpClient, private val js
     return index
   }
 }
+
+@Serializable
+private data class LogoDetails(val teams: List<LogoTeam>)
+
+@Serializable
+private data class LogoTeam(val name: String, val id: String? = null, val img: String? = null)
 
 /** Logo URL by team key, where a team has an id key when the feed gave one and always a name key. */
 private typealias LogoIndex = Map<String, String>
