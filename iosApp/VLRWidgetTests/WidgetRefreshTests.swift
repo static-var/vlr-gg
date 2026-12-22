@@ -556,6 +556,10 @@ final class WidgetRefreshTests: XCTestCase {
         XCTAssertEqual(fallback?.matches, [])
         XCTAssertEqual(deadline, now.addingTimeInterval(300))
         XCTAssertGreaterThan(try XCTUnwrap(fallback).refreshDate, deadline)
+        XCTAssertTrue(repository.store(cached, for: source, partial: cached))
+        let replacement = await coordinator.refresh(repository: repository, service: service, now: now.addingTimeInterval(1))
+        XCTAssertEqual(replacement.snapshot?.matches, [])
+        XCTAssertTrue(repository.store(try XCTUnwrap(fallback), for: source, completedIDs: ["42"], partial: partial))
         let failedRequests = RequestRecorder(responses: [:])
         let offline = WidgetRefreshService(api: failedRequests.client(), lockScreen: true)
         let retry = await coordinator.refresh(repository: repository, service: offline, now: deadline)
@@ -678,6 +682,9 @@ final class WidgetRefreshTests: XCTestCase {
         XCTAssertTrue(repository.store(newer, for: source, partial: partial))
         let promoted = await coordinator.refresh(repository: repository, service: service, now: kickoff)
         XCTAssertEqual(promoted.snapshot, newer)
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("cache.json"))
+        let missing = await coordinator.refresh(repository: repository, service: service, now: kickoff)
+        XCTAssertEqual(missing, promoted)
         var restored = cached
         restored.matches = [liveMatch(score1: 3, score2: 1)]
         XCTAssertTrue(repository.store(restored, for: source, partial: partial))
