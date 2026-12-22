@@ -100,12 +100,13 @@ final class WidgetRefreshTests: XCTestCase {
         }
     }
 
-    func testRefreshUsesFavoriteMatchesEndpointWithResultsAndPreservesServerOrder() async throws {
+    func testAggregateRefreshRequestsResultsAndKeepsTBDOnlyOnLockScreen() async throws {
         let recorder = RequestRecorder(responses: [
             favoriteMatchesPath: .ok("""
                 [
                   {"id":"100","event":"Masters","series":"Bo3","status":"live","team1":{"id":"88","name":"Alpha","score":1},"team2":{"id":"2","name":"Beta","score":0},"time":"2026-09-12T18:00:00Z","event_id":"5"},
                   {"id":"200","event":"Champions","series":"Bo5","status":"upcoming","team1":{"id":"7","name":"Delta"},"team2":{"id":"8","name":"Epsilon"},"time":"2026-09-13T18:00:00Z","event_id":"6"},
+                  {"id":"250","event":"Future","series":"Bo3","status":"tbd","team1":{"name":"Alpha"},"team2":{"name":"Beta"}},
                   {"id":"300","event":"Champions","series":"Bo3","status":"completed","team1":{"id":"7","name":"Delta"},"team2":{"id":"8","name":"Epsilon"},"time":"2026-09-11T18:00:00Z","event_id":"6"}
                 ]
                 """),
@@ -115,10 +116,14 @@ final class WidgetRefreshTests: XCTestCase {
         )
         let refreshed = try await WidgetRefreshService(api: recorder.client(authorization: "Bearer key")).refresh(source: source)
         XCTAssertEqual(refreshed.matches.map(\.id), ["100", "200"])
-        XCTAssertEqual(refreshed.results.map(\.id), ["300"])
-        XCTAssertEqual(refreshed.results.first?.status, .completed)
-        XCTAssertEqual(recorder.requestPaths, [favoriteMatchesPath])
-        XCTAssertEqual(recorder.requestQueries, ["include_results=true"])
+        XCTAssertTrue(refreshed.results.isEmpty)
+        let lock = try await WidgetRefreshService(api: recorder.client(authorization: "Bearer key"), lockScreen: true)
+            .refresh(source: source, now: Date(timeIntervalSince1970: 1_789_200_000))
+        XCTAssertEqual(lock.matches.map(\.id), ["100", "200", "250"])
+        XCTAssertEqual(lock.matches.last?.status, .upcoming)
+        XCTAssertEqual(lock.results.map(\.id), ["300"])
+        XCTAssertEqual(recorder.requestPaths, [favoriteMatchesPath, favoriteMatchesPath])
+        XCTAssertEqual(recorder.requestQueries, ["include_results=false", "include_results=true"])
         XCTAssertEqual(recorder.authorizationValues, ["Bearer key"])
         XCTAssertEqual(recorder.appNameValues, ["dev.staticvar.vlr"])
     }

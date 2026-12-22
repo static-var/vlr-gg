@@ -263,9 +263,9 @@ struct WidgetRefreshService {
         } else {
             try Task.checkCancellation()
             let remote: [RemoteMatchPreview] = try await api.get(
-                "/api/v1/favorites/\(source.clientId)/matches?include_results=true"
+                "/api/v1/favorites/\(source.clientId)/matches?include_results=\(lockScreen)"
             )
-            candidates = remote.compactMap(\.widgetMatch)
+            candidates = remote.compactMap { $0.widgetMatch(lockScreen: lockScreen) }
         }
         if lockScreen {
             candidates = candidates.filter { match in
@@ -346,8 +346,9 @@ struct RemoteMatchPreview: Codable {
     var teamIDs: [String] { [team1.id, team2.id].compactMap { $0 } }
     var remoteStatus: RemoteMatchStatus { RemoteMatchStatus(status) }
 
-    var widgetMatch: UpcomingMatch? {
-        guard let status = remoteStatus.widgetStatus else { return nil }
+    func widgetMatch(lockScreen: Bool) -> UpcomingMatch? {
+        let mapped = lockScreen && status?.lowercased() == "tbd" ? WidgetMatchStatus.upcoming : remoteStatus.widgetStatus
+        guard let status = mapped, lockScreen || status != .completed else { return nil }
         return UpcomingMatch(
             id: id,
             event: event,
