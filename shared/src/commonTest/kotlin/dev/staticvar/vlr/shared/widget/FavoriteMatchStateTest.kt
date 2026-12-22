@@ -6,6 +6,7 @@ package dev.staticvar.vlr.shared.widget
 
 import dev.staticvar.vlr.domain.model.FavoriteScheduledMatch
 import dev.staticvar.vlr.domain.model.MatchStatus
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Instant
@@ -13,6 +14,17 @@ import kotlin.time.Instant
 class FavoriteMatchStateTest {
   private val now = Instant.parse("2026-10-25T12:00:00Z").toEpochMilliseconds()
   private val hour = 60 * 60 * 1000L
+
+  @Test
+  fun failedScheduleRefreshKeepsOnlyMatchingFavorites() = runTest {
+    val schedule = listOf(upcoming("schedule", now + hour))
+    val candidates = listOf(upcoming("next", now + 2 * hour))
+    val old = snapshot(schedule)
+    assertEquals(schedule, old.upcomingSchedule(old.favorites, candidates, true) { error("offline") })
+    val changed = WidgetFavorites(teamIds = listOf("9"))
+    assertEquals(candidates, old.upcomingSchedule(changed, candidates, true) { error("offline") })
+    assertEquals(candidates, old.upcomingSchedule(old.favorites, candidates, false) { error("unexpected") })
+  }
 
   @Test
   fun `missing snapshot asks for the app`() {

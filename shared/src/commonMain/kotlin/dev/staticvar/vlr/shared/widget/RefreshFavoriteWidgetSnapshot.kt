@@ -9,6 +9,8 @@ import dev.staticvar.vlr.domain.model.MatchPreview
 import dev.staticvar.vlr.domain.repository.FavoriteMatchesRepository
 import dev.staticvar.vlr.domain.repository.FavoritesRepository
 import dev.staticvar.vlr.shared.widget.favorite.FavoriteWidgetRemote
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
@@ -27,10 +29,8 @@ public suspend fun refreshFavoriteWidgetSnapshot(
   val favorites = koin.get<FavoritesRepository>().observeDirectFavorites().first()
   val ids = favorites.widgetFavorites()
   val candidates = if (hasMatchWidget && favorites.hasAny) koin.get<FavoriteWidgetRemote>().matchFeed(ids) else null
-  val schedule = if (candidates == null || hasUpcomingWidget) {
+  val schedule = previous.upcomingSchedule(ids, candidates, hasUpcomingWidget) {
     koin.get<FavoriteMatchesRepository>().fetchForWidget(favorites.hasAny).map(MatchPreview::toWidgetMatch)
-  } else {
-    candidates
   }
   val hidden = koin.get<SpoilerPreferencesRepository>().enabled.value
   val now = Clock.System.now().toEpochMilliseconds()
@@ -40,7 +40,7 @@ public suspend fun refreshFavoriteWidgetSnapshot(
     savedAtEpochMillis = now,
     hasFavorites = favorites.hasAny,
     matches = favoriteWidgetMatches(schedule, now, hidden),
-    matchCandidates = candidates?.takeIf { hasUpcomingWidget }?.let { favoriteWidgetMatches(it, now, hidden) },
+    matchCandidates = candidates?.let { favoriteWidgetMatches(it, now, hidden) },
     results = favoriteWidgetResults(candidates ?: schedule, hidden),
     favorites = ids,
     spoilersHidden = hidden,
@@ -51,3 +51,19 @@ public suspend fun refreshFavoriteWidgetSnapshot(
 
 internal suspend fun FavoriteMatchesRepository.fetchForWidget(hasFavorites: Boolean): List<MatchPreview> =
   if (hasFavorites) fetch(includeResults = true).getOrThrow() else emptyList()
+
+internal suspend fun UpcomingMatchesSnapshot.upcomingSchedule(
+  ids: WidgetFavorites,
+  candidates: List<UpcomingWidgetMatch>?,
+  hasUpcomingWidget: Boolean,
+  fetch: suspend () -> List<UpcomingWidgetMatch>,
+): List<UpcomingWidgetMatch> {
+  if (candidates == null) return fetch()
+  if (!hasUpcomingWidget) return candidates
+  return try {
+    fetch()
+  } catch (_: Exception) {
+    currentCoroutineContext().ensureActive()
+    if (favorites == ids) matches else candidates
+  }
+}

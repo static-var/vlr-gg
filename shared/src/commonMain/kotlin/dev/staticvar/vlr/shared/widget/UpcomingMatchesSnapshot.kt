@@ -26,7 +26,7 @@ public data class UpcomingMatchesSnapshot(
   val favoriteEvents: List<WidgetFavoriteEvent> = emptyList(),
   /** Completed favorite matches, newest first. */
   val results: List<UpcomingWidgetMatch> = emptyList(),
-  /** Separate candidates when the full Upcoming schedule is also installed. */
+  /** The dedicated Favorite Match feed, independent of the Upcoming schedule. */
   val matchCandidates: List<UpcomingWidgetMatch>? = null,
 )
 
