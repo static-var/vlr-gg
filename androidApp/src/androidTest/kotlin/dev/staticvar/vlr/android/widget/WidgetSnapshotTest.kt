@@ -290,6 +290,44 @@ class WidgetSnapshotTest {
   }
 
   @Test
+  fun overlappingWorkerCanUpdateMatchFeedWithoutRestoringStaleUpcomingRows() = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val previous = WidgetSnapshotStore.read(context)
+    val file = context.getFileStreamPath("upcoming_matches_widget.json")
+    val now = System.currentTimeMillis()
+    val live = UpcomingWidgetMatch("301", "Cup", "A", "B", status = "LIVE")
+    val source = UpcomingMatchesSnapshot(
+      savedAtEpochMillis = now - 2000,
+      clientId = "overlap-test",
+      hasFavorites = true,
+      favorites = WidgetFavorites(teamIds = listOf("11")),
+      matches = listOf(live),
+      theme = WidgetTheme(0, 1, 2, 3, 4, 5, false),
+    )
+    try {
+      WidgetSnapshotStore.writeIfChanged(context, json.encodeToString(source))
+      val base = requireNotNull(WidgetSnapshotStore.read(context))
+      val fresh = source.copy(savedAtEpochMillis = now - 1000, matches = emptyList())
+      val fallback = source.copy(
+        savedAtEpochMillis = now,
+        matchCandidates = listOf(live.copy(id = "302")),
+        matchRefreshedAtEpochMillis = now,
+      )
+      suspend fun commit(value: UpcomingMatchesSnapshot) =
+        WidgetSnapshotStore.replaceIfUnchanged(context, base, json.encodeToString(value))
+      assertEquals(SnapshotReplaceResult.WRITTEN, commit(fresh))
+      assertEquals(SnapshotReplaceResult.WRITTEN, commit(fallback))
+      val merged = json.decodeFromString<UpcomingMatchesSnapshot>(requireNotNull(WidgetSnapshotStore.read(context)))
+      assertEquals(fresh.matches, merged.matches)
+      assertEquals(fresh.savedAtEpochMillis, merged.scheduleRefreshedAtEpochMillis)
+      assertEquals(fallback.matchCandidates, merged.matchCandidates)
+      assertEquals(SnapshotReplaceResult.STALE, commit(source.copy(savedAtEpochMillis = now)))
+    } finally {
+      if (previous == null) file.delete() else file.writeText(previous)
+    }
+  }
+
+  @Test
   fun snapshotRevisionChangesOnlyWhenContentIsWritten() = runBlocking {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val previous = WidgetSnapshotStore.read(context)

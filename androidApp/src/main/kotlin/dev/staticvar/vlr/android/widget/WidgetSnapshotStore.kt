@@ -73,14 +73,15 @@ internal object WidgetSnapshotStore {
       (cached.matchRefreshedAtEpochMillis ?: 0) > (current.matchRefreshedAtEpochMillis ?: 0)
     val workerWrite = expectedJson != null
     val foreground = if (workerWrite) current.foregroundScheduleDigest ?: current.scheduleDigest() else current.scheduleDigest()
-    val base = if (expectedJson != null) {
+    val sameSchedule = if (expectedJson != null) {
       val expected = parseUpcomingMatchesSnapshot(expectedJson, codec) ?: return null
-      expected.foregroundScheduleDigest ?: expected.scheduleDigest()
+      expected.scheduleRefreshedAtEpochMillis == current.scheduleRefreshedAtEpochMillis &&
+        (expected.foregroundScheduleDigest ?: expected.scheduleDigest()) == foreground
     } else {
-      cached.foregroundScheduleDigest
+      cached.foregroundScheduleDigest == foreground
     }
     val scheduleTime = if (workerWrite) cached.savedAtEpochMillis else cached.scheduleRefreshedAtEpochMillis
-    val useSchedule = base == foreground && fresh(scheduleTime) &&
+    val useSchedule = sameSchedule && fresh(scheduleTime) &&
       (scheduleTime ?: 0) > (current.scheduleRefreshedAtEpochMillis ?: 0)
     if (!useSchedule && !useFeed) return null
     return codec.encodeToString(
