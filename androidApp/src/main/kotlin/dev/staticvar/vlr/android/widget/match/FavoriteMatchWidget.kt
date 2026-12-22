@@ -50,19 +50,23 @@ internal class FavoriteMatchWidget : GlanceAppWidget() {
       LaunchedEffect(Unit) {
         WidgetSnapshotStore.revisions.filter { it != loadedRevision }.collectLatest { content = load(context) }
       }
-      FavoriteWidgetSurface(GlanceModifier) { FavoriteMatchLayout(content.copy, content.logos) }
+      val sources = content.logoSources
+      var logos by remember(sources) { mutableStateOf(WidgetBitmaps(emptyMap())) }
+      LaunchedEffect(sources) {
+        logos = FavoriteWidgetLogoLoader(context).load(sources)
+      }
+      FavoriteWidgetSurface(GlanceModifier) { FavoriteMatchLayout(content, logos) }
     }
   }
 
-  private suspend fun load(context: Context): LoadedMatch {
+  private suspend fun load(context: Context): FavoriteMatchCopy {
     val json = KoinPlatform.getKoin().get<Json>()
     val snapshot = withContext(Dispatchers.IO) {
       WidgetSnapshotStore.read(context)?.let { parseUpcomingMatchesSnapshot(it, json) }
     }
     val now = System.currentTimeMillis()
-    val copy = FavoriteMatchText(context.localized())
+    return FavoriteMatchText(context.localized())
       .copy(favoriteMatchState(snapshot, now), snapshot?.spoilersHidden == true, now)
-    return LoadedMatch(copy, FavoriteWidgetLogoLoader(context).load(copy.logoSources))
   }
 
   override suspend fun providePreview(context: Context, widgetCategory: Int) {
@@ -73,8 +77,6 @@ internal class FavoriteMatchWidget : GlanceAppWidget() {
     }
   }
 }
-
-private data class LoadedMatch(val copy: FavoriteMatchCopy, val logos: WidgetBitmaps)
 
 internal class FavoriteMatchWidgetReceiver : FavoriteSnapshotWidgetReceiver() {
   override val glanceAppWidget: GlanceAppWidget = FavoriteMatchWidget()
