@@ -62,7 +62,16 @@ internal object WidgetSnapshotStore {
     val updated = parseUpcomingMatchesSnapshot(replacementJson, codec) ?: return replacementJson
     val previous = parseUpcomingMatchesSnapshot(expectedJson, codec) ?: return replacementJson
     val digest = previous.foregroundScheduleDigest ?: previous.scheduleDigest()
-    return codec.encodeToString(updated.copy(foregroundScheduleDigest = digest))
+    val base = if (updated.partialMatchFeed && previous.favorites == updated.favorites) {
+      previous.completeFeedTime()
+    } else {
+      null
+    }
+    return codec.encodeToString(updated.copy(foregroundScheduleDigest = digest, partialBaseEpochMillis = base))
+  }
+
+  private fun UpcomingMatchesSnapshot.completeFeedTime(): Long? {
+    return if (partialMatchFeed) partialBaseEpochMillis else matchRefreshedAtEpochMillis
   }
 
   private fun mergeSnapshot(schedule: String, feed: String, expectedJson: String? = null): String? {
@@ -77,6 +86,7 @@ internal object WidgetSnapshotStore {
     val stalePartial = cached.partialMatchFeed && expected != null &&
       expected.matchRefreshedAtEpochMillis != current.matchRefreshedAtEpochMillis
     val replacesPartial = expected != null && current.partialMatchFeed && !cached.partialMatchFeed &&
+      (cached.matchRefreshedAtEpochMillis ?: 0) > (current.completeFeedTime() ?: 0) &&
       (cached.matchRefreshedAtEpochMillis ?: 0) > (expected.matchRefreshedAtEpochMillis ?: 0)
     val newerFeed = (cached.matchRefreshedAtEpochMillis ?: 0) > (current.matchRefreshedAtEpochMillis ?: 0)
     val useFeed = !stalePartial && cached.matchCandidates != null && fresh(cached.matchRefreshedAtEpochMillis) &&
@@ -128,6 +138,12 @@ internal object WidgetSnapshotStore {
         scheduleRefreshedAtEpochMillis = if (useSchedule) scheduleTime else current.scheduleRefreshedAtEpochMillis,
         schedulePatchedAtEpochMillis = if (useSchedule) patchTime else current.schedulePatchedAtEpochMillis,
         matchCandidates = if (useFeed) cached.matchCandidates else current.matchCandidates,
+        partialBaseEpochMillis = when {
+          !useFeed -> current.partialBaseEpochMillis
+          !cached.partialMatchFeed -> null
+          expected != null -> expected.completeFeedTime()
+          else -> cached.partialBaseEpochMillis
+        },
         partialMatchFeed = if (useFeed) cached.partialMatchFeed else current.partialMatchFeed,
         carriedLiveSince = if (useFeed) cached.carriedLiveSince else current.carriedLiveSince,
         results = if (useFeed) cached.results else current.results,

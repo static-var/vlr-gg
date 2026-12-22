@@ -468,6 +468,16 @@ class WidgetSnapshotTest {
       assertEquals(finished.results, complete.results)
       assertFalse(complete.partialMatchFeed)
       assertTrue(complete.carriedLiveSince.isEmpty())
+
+      val afterFinal = requireNotNull(WidgetSnapshotStore.read(context))
+      val retry = complete.copy(partialMatchFeed = true, matchRefreshedAtEpochMillis = now)
+      assertEquals(
+        SnapshotReplaceResult.WRITTEN,
+        WidgetSnapshotStore.replaceIfUnchanged(context, afterFinal, json.encodeToString(retry)),
+      )
+      val delayed = initial.copy(matchRefreshedAtEpochMillis = now - 1500)
+      assertEquals(SnapshotReplaceResult.STALE, commit(delayed))
+      assertEquals(finished.results, read().results)
     } finally {
       if (previous == null) file.delete() else file.writeText(previous)
     }

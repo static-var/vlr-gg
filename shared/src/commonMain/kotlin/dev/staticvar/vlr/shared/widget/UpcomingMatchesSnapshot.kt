@@ -30,6 +30,7 @@ public data class UpcomingMatchesSnapshot(
   val matchCandidates: List<UpcomingWidgetMatch>? = null,
   val matchRefreshedAtEpochMillis: Long? = null,
   val partialMatchFeed: Boolean = false,
+  val partialBaseEpochMillis: Long? = null,
   val carriedLiveSince: Map<String, Long> = emptyMap(),
   /** Last foreground schedule before Android merged a worker refresh. */
   val foregroundScheduleDigest: String? = null,
