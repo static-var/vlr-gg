@@ -28,8 +28,9 @@ public suspend fun refreshFavoriteWidgetSnapshot(
   val previous = widgetJson.decodeFromString<UpcomingMatchesSnapshot>(snapshotJson)
   val favorites = koin.get<FavoritesRepository>().observeDirectFavorites().first()
   val ids = favorites.widgetFavorites()
-  val candidates = if (hasMatchWidget && favorites.hasAny) koin.get<FavoriteWidgetRemote>().matchFeed(ids) else null
-  val schedule = previous.upcomingSchedule(ids, candidates, hasUpcomingWidget) {
+  val feed = if (hasMatchWidget && favorites.hasAny) koin.get<FavoriteWidgetRemote>().matchFeed(ids) else null
+  val candidates = feed?.takeIf { it.complete }?.matches
+  val schedule = previous.upcomingSchedule(ids, candidates, hasUpcomingWidget, feed?.matches.orEmpty()) {
     koin.get<FavoriteMatchesRepository>().fetchForWidget(favorites.hasAny, includeResults = hasMatchWidget && candidates == null).map(MatchPreview::toWidgetMatch)
   }
   val hidden = koin.get<SpoilerPreferencesRepository>().enabled.value
@@ -64,15 +65,16 @@ internal suspend fun UpcomingMatchesSnapshot.upcomingSchedule(
   ids: WidgetFavorites,
   candidates: List<UpcomingWidgetMatch>?,
   hasUpcomingWidget: Boolean,
+  partial: List<UpcomingWidgetMatch> = emptyList(),
   fetch: suspend () -> List<UpcomingWidgetMatch>,
 ): List<UpcomingWidgetMatch> {
   suspend fun aggregate() = fetch().resolveMatchRows(Clock.System.now().toEpochMilliseconds())
-  if (candidates == null) return aggregate()
-  if (!hasUpcomingWidget) return candidates
+  if (candidates != null && !hasUpcomingWidget) return candidates
   return try {
     aggregate()
-  } catch (_: Exception) {
+  } catch (error: Exception) {
     currentCoroutineContext().ensureActive()
+    if (candidates == null) return partial.ifEmpty { throw error }
     if (favorites != ids) return candidates
     val fresh = candidates.associateBy { it.id }
     matches.map { cached ->

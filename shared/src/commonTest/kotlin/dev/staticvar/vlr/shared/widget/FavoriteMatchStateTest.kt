@@ -41,11 +41,14 @@ class FavoriteMatchStateTest {
 
   @Test
   fun failedScheduleRefreshKeepsOnlyMatchingFavorites() = runTest {
-    val schedule = listOf(upcoming("schedule", now + hour))
+    val schedule = listOf(upcoming("schedule", Long.MAX_VALUE))
     val candidates = listOf(upcoming("next", now + 2 * hour))
     val old = snapshot(schedule)
     assertEquals(schedule, old.upcomingSchedule(old.favorites, candidates, true) { error("offline") })
     val live = upcoming("live", now - hour).copy(status = "LIVE")
+    val partial = listOf(live)
+    assertEquals(partial, old.upcomingSchedule(old.favorites, null, false, partial) { error("offline") })
+    assertEquals(schedule, old.upcomingSchedule(old.favorites, null, false, partial) { schedule })
     val cached = snapshot(schedule + live)
     val delayed = cached.upcomingSchedule(old.favorites, listOf(upcoming("live", now - hour)), true) { error("offline") }
     assertEquals(schedule + live, delayed)
@@ -79,7 +82,7 @@ class FavoriteMatchStateTest {
 
   @Test
   fun `match widget uses its own candidates when the full schedule is also installed`() {
-    val schedule = listOf(upcoming("schedule", now + hour))
+    val schedule = listOf(upcoming("schedule", Long.MAX_VALUE))
     val live = upcoming("entity", now - hour).copy(status = "LIVE")
     val both = snapshot(matches = schedule).copy(matchCandidates = listOf(live))
     assertEquals(FavoriteMatchState.Live(live), favoriteMatchState(both, now))

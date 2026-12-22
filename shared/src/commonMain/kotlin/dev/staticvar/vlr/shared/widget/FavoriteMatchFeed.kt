@@ -9,49 +9,52 @@ import dev.staticvar.vlr.shared.widget.favorite.WidgetMatchResponse
 import dev.staticvar.vlr.shared.widget.favorite.meaningfulText
 import dev.staticvar.vlr.shared.widget.favorite.widgetId
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlin.time.Clock
 
+internal data class EntityMatchFeed(val matches: List<UpcomingWidgetMatch>, val complete: Boolean)
+
 // Bound requests per refresh. The combined feed also supports player and individual match favorites.
 private const val MaxWidgetRequests = 4
 
-internal suspend fun FavoriteWidgetRemote.matchFeed(favorites: WidgetFavorites): List<UpcomingWidgetMatch>? {
+internal suspend fun FavoriteWidgetRemote.matchFeed(favorites: WidgetFavorites): EntityMatchFeed? {
   if (favorites.playerIds.isNotEmpty() || favorites.matchIds.isNotEmpty()) return null
   val teams = favorites.teamIds.distinct()
   val events = favorites.eventIds.distinct()
   if (teams.size + events.size !in 1..MaxWidgetRequests || !(teams + events).all(widgetId::matches)) return null
-  return try {
-    coroutineScope {
-      val teamRequests = teams.sorted().map { id ->
-        async {
-          val team = teamResponse(id)
-          with(team) {
-            (listOfNotNull(live, next) + recent).map { match -> match.takeIf { it.validSide() != null } }
-          }
+  return supervisorScope {
+    val teamRequests = teams.sorted().map { id ->
+      async {
+        val team = teamResponse(id)
+        with(team) {
+          (listOfNotNull(live, next) + recent).map { match -> match.takeIf { it.validSide() != null } }
         }
       }
-      val eventRequests = events.sorted().map { id ->
-        async {
-          val event = eventResponse(id)
-          (event.live + event.upcoming + event.recent).map {
-            it.copy(tournament = meaningfulText(it.tournament) ?: event.name)
-          }
-        }
-      }
-      val batches = (eventRequests + teamRequests).awaitAll().map { rows ->
-        val valid = rows.mapNotNull { it?.toFavoriteMatch() }
-        if (rows.isNotEmpty() && valid.isEmpty()) return@coroutineScope null
-        valid
-      }
-      val matches = batches.flatten()
-      matches.resolveMatchRows(Clock.System.now().toEpochMilliseconds())
     }
-  } catch (_: Exception) {
-    currentCoroutineContext().ensureActive()
-    null
+    val eventRequests = events.sorted().map { id ->
+      async {
+        val event = eventResponse(id)
+        (event.live + event.upcoming + event.recent).map {
+          it.copy(tournament = meaningfulText(it.tournament) ?: event.name)
+        }
+      }
+    }
+    var complete = true
+    val matches = (eventRequests + teamRequests).flatMap { request ->
+      val rows = try {
+        request.await()
+      } catch (_: Exception) {
+        currentCoroutineContext().ensureActive()
+        complete = false
+        return@flatMap emptyList()
+      }
+      val valid = rows.mapNotNull { it?.toFavoriteMatch() }
+      if (rows.isNotEmpty() && valid.isEmpty()) complete = false
+      valid
+    }.resolveMatchRows(Clock.System.now().toEpochMilliseconds())
+    if (!complete && matches.isEmpty()) null else EntityMatchFeed(matches, complete)
   }
 }
 
@@ -77,6 +80,9 @@ internal fun List<UpcomingWidgetMatch>.resolveMatchRows(now: Long): List<Upcomin
         .mapNotNull { it.startTimeEpochMillis }
         .filter { it > now }
         .minOrNull()
+      if (kickoff == null && rows.any { it.status == "UPCOMING" && it.startTimeEpochMillis != null }) {
+        return@mapNotNull null
+      }
       best.copy(startTimeEpochMillis = kickoff)
     } else if (best.status == "COMPLETED" && best.startTimeEpochMillis == null) {
       best.copy(startTimeEpochMillis = rows.mapNotNull { it.startTimeEpochMillis }.filter { it <= now }.maxOrNull())

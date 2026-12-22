@@ -38,7 +38,8 @@ class FavoriteMatchFeedTest {
 
   @Test
   fun liveTeamMatchOverridesDuplicateEventFixtureAndRetainsSideOrder() = runTest {
-    val matches = requireNotNull(remote.matchFeed(WidgetFavorites(teamIds = listOf("2", "2"), eventIds = listOf("3"))))
+    val ids = WidgetFavorites(teamIds = listOf("2", "2"), eventIds = listOf("3"))
+    val matches = requireNotNull(remote.matchFeed(ids)).matches
     assertEquals(listOf("/api/v1/widgets/events/3", "/api/v1/widgets/teams/2"), paths.sorted())
     assertEquals(listOf("123", "456"), matches.map { it.id })
     val live = matches.first()
@@ -54,8 +55,8 @@ class FavoriteMatchFeedTest {
   @Test
   fun preferFinalStatusThenPopulatedSidesForDuplicateMatches() = runTest {
     val ids = WidgetFavorites(teamIds = listOf("2"), eventIds = listOf("4"))
-    assertEquals("COMPLETED", remote.matchFeed(ids)?.single()?.status)
-    val live = requireNotNull(remote.matchFeed(ids.copy(eventIds = listOf("5")))).single()
+    assertEquals("COMPLETED", remote.matchFeed(ids)?.matches?.single()?.status)
+    val live = requireNotNull(remote.matchFeed(ids.copy(eventIds = listOf("5")))).matches.single()
     assertEquals("A", live.team1)
     assertEquals(1, live.score1)
   }
@@ -68,6 +69,8 @@ class FavoriteMatchFeedTest {
     val live = old.copy(status = "LIVE")
     assertEquals(live, listOf(live, later.copy(status = "COMPLETED")).resolveMatchRows(20).single())
     val known = old.copy(startTimeEpochMillis = null)
+    assertEquals(emptyList(), listOf(known, old).resolveMatchRows(20))
+    assertEquals(listOf(known), listOf(known).resolveMatchRows(20))
     assertEquals(later, listOf(known, old, later.copy(team2 = "TBD")).resolveMatchRows(20).single())
     assertEquals(later, listOf(old, later).resolveMatchRows(20).single())
     assertEquals(final.copy(startTimeEpochMillis = 10), listOf(old, later, final).resolveMatchRows(20).single())
@@ -75,10 +78,14 @@ class FavoriteMatchFeedTest {
 
   @Test
   fun onlyUnusableRowsTriggerFallback() = runTest {
-    assertNull(remote.matchFeed(WidgetFavorites(teamIds = listOf("2"), eventIds = listOf("6"))))
-    assertEquals("123", remote.matchFeed(WidgetFavorites(teamIds = listOf("2"), eventIds = listOf("7")))?.single()?.id)
+    val mixed = requireNotNull(remote.matchFeed(WidgetFavorites(teamIds = listOf("2"), eventIds = listOf("6"))))
+    assertEquals(false, mixed.complete)
+    assertEquals("123", mixed.matches.single().id)
+    val valid = requireNotNull(remote.matchFeed(WidgetFavorites(teamIds = listOf("2"), eventIds = listOf("7"))))
+    assertEquals(true, valid.complete)
+    assertEquals("123", valid.matches.single().id)
     assertNull(remote.matchFeed(WidgetFavorites(eventIds = listOf("6"))))
-    assertEquals(emptyList(), remote.matchFeed(WidgetFavorites(eventIds = listOf("7"))))
+    assertEquals(EntityMatchFeed(emptyList(), true), remote.matchFeed(WidgetFavorites(eventIds = listOf("7"))))
   }
 
   @Test
