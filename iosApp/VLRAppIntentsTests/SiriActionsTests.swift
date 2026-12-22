@@ -190,6 +190,15 @@ final class SiriActionsTests: XCTestCase {
         XCTAssertEqual(merged.partial?.matches.first?.status, .live)
         XCTAssertEqual(merged.partial?.matches.first?.score1, 13)
 
+        stale.savedAtEpochMillis = 850
+        try WidgetSnapshotStore.write(JSONEncoder().encode(stale), to: url, configuration: stale)
+        schedule.savedAtEpochMillis = 900
+        schedule.matches = source.matches
+        try WidgetSnapshotStore.write(JSONEncoder().encode(schedule), to: url, configuration: schedule)
+        let replay = try JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: Data(contentsOf: caches[1]))
+        XCTAssertTrue(replay.completedIDs?.contains("42") == true)
+        XCTAssertFalse(try XCTUnwrap(replay.partial).matches.contains { $0.id == "42" })
+
         var sparse = liveCache
         sparse.partial?.matches = source.matches.map { $0.withoutScores() }
         try data.write(to: url)
@@ -213,7 +222,7 @@ final class SiriActionsTests: XCTestCase {
             let current = try JSONDecoder().decode(VLR.UpcomingMatchesSnapshot.self, from: Data(contentsOf: url))
             let saved = try JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: Data(contentsOf: caches[1]))
             XCTAssertEqual(saved.sourceSignature, current.sourceSignature)
-            XCTAssertEqual(saved.completedIDs, ["99"])
+            XCTAssertEqual(saved.completedIDs, ["99", "41"])
             XCTAssertEqual(saved.snapshot.savedAtEpochMillis, 789)
             XCTAssertNil(saved.partial?.results.first?.score1)
         }

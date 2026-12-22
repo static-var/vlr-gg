@@ -62,9 +62,11 @@ enum WidgetSnapshotStore {
                     (cache.partial != nil || cache.completedIDs?.isEmpty == false)) {
                 var fallback = cache.snapshot.usingConfiguration(from: configuration)
                 let replaced = fallback.savedAtEpochMillis < configuration.savedAtEpochMillis
+                var completedIDs = cache.completedIDs
                 if replaced {
                     fallback = configuration
-                    let finals = cache.completedIDs ?? []
+                    let finals = (cache.completedIDs ?? []).union(configuration.results.map(\.id))
+                    completedIDs = finals
                     fallback.retainFinals(from: cache.snapshot, ids: finals)
                 }
                 let restore = !configuration.spoilersHidden && (replaced || previous.spoilersHidden || cache.needsRefresh == true)
@@ -104,7 +106,7 @@ enum WidgetSnapshotStore {
                 }
                 let updated = RefreshedSnapshotEnvelope(
                     needsRefresh: replaced || restore || cache.needsRefresh == true,
-                    completedIDs: cache.completedIDs,
+                    completedIDs: completedIDs,
                     partial: partial,
                     sourceSignature: configuration.sourceSignature,
                     snapshot: fallback
