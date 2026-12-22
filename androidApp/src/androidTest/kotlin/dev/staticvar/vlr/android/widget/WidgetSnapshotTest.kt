@@ -518,7 +518,8 @@ class WidgetSnapshotTest {
     suspend fun write(value: UpcomingMatchesSnapshot) =
       WidgetSnapshotStore.writeIfChanged(context, json.encodeToString(value))
     try {
-      write(source)
+      val other = live.copy(id = "602", status = "UPCOMING", startTimeEpochMillis = expired + 1000)
+      write(source.copy(matches = listOf(live, other)))
       val workerRow = live.copy(stage = "Final", score1 = 3)
       val worker = source.copy(
         savedAtEpochMillis = expired,

@@ -60,6 +60,9 @@ internal object WidgetSnapshotStore {
   private fun UpcomingMatchesSnapshot.scheduleDigest(): String =
     MessageDigest.getInstance("SHA-256").digest(codec.encodeToString(matches).encodeToByteArray()).toHexString()
 
+  private fun UpcomingMatchesSnapshot.liveScores(): Map<String, String> =
+    matches.filter { it.status == "LIVE" }.associate { it.id to "${it.score1}:${it.score2}" }
+
   private fun recordForegroundSchedule(expectedJson: String, replacementJson: String): String {
     val updated = parseUpcomingMatchesSnapshot(replacementJson, codec) ?: return replacementJson
     val previous = parseUpcomingMatchesSnapshot(expectedJson, codec) ?: return replacementJson
@@ -69,7 +72,14 @@ internal object WidgetSnapshotStore {
     } else {
       null
     }
-    return codec.encodeToString(updated.copy(foregroundScheduleDigest = digest, partialBaseEpochMillis = base))
+    val scores = if (!updated.spoilersHidden && previous.favorites == updated.favorites) {
+      previous.foregroundLiveScores ?: previous.liveScores()
+    } else {
+      null
+    }
+    return codec.encodeToString(
+      updated.copy(foregroundScheduleDigest = digest, foregroundLiveScores = scores, partialBaseEpochMillis = base),
+    )
   }
 
   private fun UpcomingMatchesSnapshot.completeFeedTime(): Long? {
@@ -77,7 +87,7 @@ internal object WidgetSnapshotStore {
   }
 
   private fun UpcomingMatchesSnapshot.liveConfirmations(previous: UpcomingMatchesSnapshot): Map<String, Long> {
-    val unchanged = previous.foregroundScheduleDigest == scheduleDigest()
+    val foreground = previous.foregroundLiveScores ?: previous.liveScores()
     val priorRows = previous.matches.associateBy { it.id }
     val finals = previous.finalIds()
     val confirmed = previous.matchCandidates.orEmpty().filter { it.status == "LIVE" }.mapTo(mutableSetOf()) { it.id }
@@ -89,7 +99,7 @@ internal object WidgetSnapshotStore {
           put(row.id, 0L)
           continue
         }
-        if (!unchanged && spoilersHidden == previous.spoilersHidden &&
+        if (foreground[row.id] != "${row.score1}:${row.score2}" && spoilersHidden == previous.spoilersHidden &&
           (prior?.status != "LIVE" || prior.score1 != row.score1 || prior.score2 != row.score2)
         ) continue
         val time = previous.carriedLiveSince[row.id]
@@ -187,6 +197,11 @@ internal object WidgetSnapshotStore {
       current.copy(
         matches = matches,
         foregroundScheduleDigest = foreground,
+        foregroundLiveScores = when {
+          current.spoilersHidden -> null
+          expected == null -> current.liveScores()
+          else -> current.foregroundLiveScores ?: current.liveScores()
+        },
         scheduleRefreshedAtEpochMillis = if (useSchedule) scheduleTime else current.scheduleRefreshedAtEpochMillis,
         schedulePatchedAtEpochMillis = when {
           !useSchedule -> current.schedulePatchedAtEpochMillis

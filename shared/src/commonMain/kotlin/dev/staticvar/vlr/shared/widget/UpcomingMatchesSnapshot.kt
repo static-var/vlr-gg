@@ -35,6 +35,7 @@ public data class UpcomingMatchesSnapshot(
   val carriedLiveSince: Map<String, Long> = emptyMap(),
   /** Last foreground schedule before Android merged a worker refresh. */
   val foregroundScheduleDigest: String? = null,
+  val foregroundLiveScores: Map<String, String>? = null,
   val scheduleRefreshedAtEpochMillis: Long? = null,
   val schedulePatchedAtEpochMillis: Long? = null,
 )
