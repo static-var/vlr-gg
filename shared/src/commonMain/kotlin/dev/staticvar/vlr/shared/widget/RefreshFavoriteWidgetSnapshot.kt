@@ -30,12 +30,10 @@ public suspend fun refreshFavoriteWidgetSnapshot(
   val ids = favorites.widgetFavorites()
   val candidates = if (hasMatchWidget && favorites.hasAny) koin.get<FavoriteWidgetRemote>().matchFeed(ids) else null
   val schedule = previous.upcomingSchedule(ids, candidates, hasUpcomingWidget) {
-    koin.get<FavoriteMatchesRepository>().fetchForWidget(favorites.hasAny).map(MatchPreview::toWidgetMatch)
+    koin.get<FavoriteMatchesRepository>().fetchForWidget(favorites.hasAny, includeResults = hasMatchWidget && candidates == null).map(MatchPreview::toWidgetMatch)
   }
   val hidden = koin.get<SpoilerPreferencesRepository>().enabled.value
   val now = Clock.System.now().toEpochMilliseconds()
-  val logos = koin.get<FavoriteMatchLogos>()
-  logos.remember(previous.matches + previous.results)
   val snapshot = previous.copy(
     savedAtEpochMillis = now,
     hasFavorites = favorites.hasAny,
@@ -46,12 +44,15 @@ public suspend fun refreshFavoriteWidgetSnapshot(
     favorites = ids,
     spoilersHidden = hidden,
   )
+  if (!hasMatchWidget) return widgetJson.encodeToString(snapshot)
+  val logos = koin.get<FavoriteMatchLogos>()
+  logos.remember(previous.matches + previous.results + previous.matchCandidates.orEmpty())
   if (candidates != null) logos.remember(candidates)
   return widgetJson.encodeToString(if (candidates == null) logos.fill(snapshot, now) else snapshot)
 }
 
-internal suspend fun FavoriteMatchesRepository.fetchForWidget(hasFavorites: Boolean): List<MatchPreview> =
-  if (hasFavorites) fetch(includeResults = true).getOrThrow() else emptyList()
+internal suspend fun FavoriteMatchesRepository.fetchForWidget(hasFavorites: Boolean, includeResults: Boolean): List<MatchPreview> =
+  if (hasFavorites) fetch(includeResults = includeResults).getOrThrow() else emptyList()
 
 internal suspend fun UpcomingMatchesSnapshot.upcomingSchedule(
   ids: WidgetFavorites,

@@ -18,11 +18,12 @@ class RefreshFavoriteWidgetSnapshotTest {
   fun emptyWidgetSkipsFavoriteGetAndActiveWidgetIncludesResults() = runTest {
     val repository = RecordingFavorites()
 
-    assertEquals(emptyList(), repository.fetchForWidget(hasFavorites = false))
+    assertEquals(emptyList(), repository.fetchForWidget(hasFavorites = false, includeResults = false))
     assertEquals(emptyList(), repository.requests)
 
-    assertEquals(emptyList(), repository.fetchForWidget(hasFavorites = true))
-    assertEquals(listOf(true), repository.requests)
+    assertEquals(emptyList(), repository.fetchForWidget(hasFavorites = true, includeResults = true))
+    assertEquals(emptyList(), repository.fetchForWidget(hasFavorites = true, includeResults = false))
+    assertEquals(listOf(true, false), repository.requests)
   }
 }
 
