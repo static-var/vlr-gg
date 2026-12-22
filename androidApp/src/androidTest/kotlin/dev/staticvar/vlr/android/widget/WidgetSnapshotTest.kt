@@ -348,6 +348,62 @@ class WidgetSnapshotTest {
   }
 
   @Test
+  fun themeWritesKeepFallbackCompletionsWithoutBlockingSuccessfulSchedules() = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val previous = WidgetSnapshotStore.read(context)
+    val file = context.getFileStreamPath("upcoming_matches_widget.json")
+    val now = System.currentTimeMillis()
+    val live = UpcomingWidgetMatch("401", "Cup", "A", "B", status = "LIVE")
+    val source = UpcomingMatchesSnapshot(
+      savedAtEpochMillis = now - 2000,
+      clientId = "patch-test",
+      hasFavorites = true,
+      favorites = WidgetFavorites(teamIds = listOf("11")),
+      matches = listOf(live),
+      theme = WidgetTheme(0, 1, 2, 3, 4, 5, false),
+    )
+    val fallback = source.copy(
+      savedAtEpochMillis = now - 1000,
+      schedulePatchedAtEpochMillis = now - 1000,
+      matches = emptyList(),
+      matchCandidates = emptyList(),
+      results = listOf(live.copy(status = "COMPLETED")),
+      matchRefreshedAtEpochMillis = now - 1000,
+    )
+    val changed = source.copy(matches = listOf(live.copy(id = "402")))
+    val fresh = changed.copy(savedAtEpochMillis = now, scheduleRefreshedAtEpochMillis = now)
+    fun read() = json.decodeFromString<UpcomingMatchesSnapshot>(requireNotNull(WidgetSnapshotStore.read(context)))
+    suspend fun write(value: UpcomingMatchesSnapshot) =
+      WidgetSnapshotStore.writeIfChanged(context, json.encodeToString(value))
+    try {
+      write(source)
+      val base = requireNotNull(WidgetSnapshotStore.read(context))
+      suspend fun commit(value: UpcomingMatchesSnapshot) =
+        WidgetSnapshotStore.replaceIfUnchanged(context, base, json.encodeToString(value))
+      write(source.copy(theme = source.theme.copy(monospace = true)))
+      assertEquals(SnapshotReplaceResult.WRITTEN, commit(fallback))
+      assertTrue(read().theme.monospace)
+      assertTrue(read().matches.isEmpty())
+      write(source)
+      assertTrue(read().matches.isEmpty())
+      assertEquals(fallback.schedulePatchedAtEpochMillis, read().schedulePatchedAtEpochMillis)
+      assertNull(read().scheduleRefreshedAtEpochMillis)
+      assertEquals(SnapshotReplaceResult.WRITTEN, commit(fresh))
+      assertEquals(fresh.matches, read().matches)
+      assertNull(read().schedulePatchedAtEpochMillis)
+
+      file.writeText(base)
+      write(changed)
+      assertEquals(SnapshotReplaceResult.WRITTEN, commit(fallback))
+      assertEquals(changed.matches, read().matches)
+      assertEquals(fallback.results, read().results)
+      assertNull(read().schedulePatchedAtEpochMillis)
+    } finally {
+      if (previous == null) file.delete() else file.writeText(previous)
+    }
+  }
+
+  @Test
   fun snapshotRevisionChangesOnlyWhenContentIsWritten() = runBlocking {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val previous = WidgetSnapshotStore.read(context)

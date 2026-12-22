@@ -71,24 +71,35 @@ internal object WidgetSnapshotStore {
     fun fresh(time: Long?): Boolean = time != null && now - time in 0L until 30 * 60 * 1000L
     val useFeed = cached.matchCandidates != null && fresh(cached.matchRefreshedAtEpochMillis) &&
       (cached.matchRefreshedAtEpochMillis ?: 0) > (current.matchRefreshedAtEpochMillis ?: 0)
-    val workerWrite = expectedJson != null
-    val foreground = if (workerWrite) current.foregroundScheduleDigest ?: current.scheduleDigest() else current.scheduleDigest()
-    val sameSchedule = if (expectedJson != null) {
-      val expected = parseUpcomingMatchesSnapshot(expectedJson, codec) ?: return null
+    val expected = expectedJson?.let { parseUpcomingMatchesSnapshot(it, codec) ?: return null }
+    val foreground = if (expected == null) {
+      current.scheduleDigest()
+    } else {
+      current.foregroundScheduleDigest ?: current.scheduleDigest()
+    }
+    val sameSchedule = if (expected != null) {
       expected.scheduleRefreshedAtEpochMillis == current.scheduleRefreshedAtEpochMillis &&
         (expected.foregroundScheduleDigest ?: expected.scheduleDigest()) == foreground
     } else {
       cached.foregroundScheduleDigest == foreground
     }
     val scheduleTime = cached.scheduleRefreshedAtEpochMillis
-    val useSchedule = sameSchedule && fresh(scheduleTime) &&
-      (scheduleTime ?: 0) > (current.scheduleRefreshedAtEpochMillis ?: 0)
+    val patchTime = cached.schedulePatchedAtEpochMillis
+    val useSchedule = when {
+      !sameSchedule -> false
+      patchTime == null -> fresh(scheduleTime) && (scheduleTime ?: 0) > (current.scheduleRefreshedAtEpochMillis ?: 0)
+      !fresh(patchTime) -> false
+      expected == null -> true
+      else -> useFeed && expected.matches == current.matches &&
+        expected.schedulePatchedAtEpochMillis == current.schedulePatchedAtEpochMillis
+    }
     if (!useSchedule && !useFeed) return null
     return codec.encodeToString(
       current.copy(
         matches = if (useSchedule) cached.matches else current.matches,
         foregroundScheduleDigest = foreground,
         scheduleRefreshedAtEpochMillis = if (useSchedule) scheduleTime else current.scheduleRefreshedAtEpochMillis,
+        schedulePatchedAtEpochMillis = if (useSchedule) patchTime else current.schedulePatchedAtEpochMillis,
         matchCandidates = if (useFeed) cached.matchCandidates else current.matchCandidates,
         results = if (useFeed) cached.results else current.results,
         matchRefreshedAtEpochMillis = if (useFeed) cached.matchRefreshedAtEpochMillis else current.matchRefreshedAtEpochMillis,
