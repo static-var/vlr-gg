@@ -64,7 +64,7 @@ enum WidgetSnapshotStore {
                 if replaced {
                     fallback = configuration
                     let finals = cache.completedIDs ?? []
-                    fallback.matches.removeAll { finals.contains($0.id) }
+                    fallback.retainFinals(from: cache.snapshot, ids: finals)
                 }
                 let restore = !configuration.spoilersHidden && (previous.spoilersHidden || cache.needsRefresh == true)
                 var partial = cache.partial?.usingConfiguration(from: configuration)

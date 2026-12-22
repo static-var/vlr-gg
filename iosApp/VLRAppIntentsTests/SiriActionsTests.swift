@@ -130,10 +130,17 @@ final class SiriActionsTests: XCTestCase {
         try JSONEncoder().encode(full).write(to: caches[1])
         var newer = hidden
         newer.savedAtEpochMillis = 789
+        newer.matches = try JSONDecoder().decode(VLR.UpcomingMatchesSnapshot.self, from:
+            Data(String(decoding: data, as: UTF8.self).replacingOccurrences(of: "42", with: "99").utf8)
+        ).matches.map { $0.withoutScores() }
         try WidgetSnapshotStore.write(JSONEncoder().encode(newer), to: url, configuration: newer)
         let fallback = try JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: Data(contentsOf: caches[1]))
         XCTAssertEqual(fallback.needsRefresh, true)
         XCTAssertNil(fallback.partial)
+        XCTAssertTrue(fallback.snapshot.matches.isEmpty)
+        let final = try XCTUnwrap(fallback.snapshot.results.first { $0.id == "99" })
+        XCTAssertNil(final.score1)
+        XCTAssertNil(final.score2)
 
         for publishFirst in [true, false] {
             try data.write(to: url)

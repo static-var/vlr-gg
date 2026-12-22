@@ -223,7 +223,7 @@ actor WidgetRefreshCoordinator {
                     let prior = (priorPartial?.results ?? []) + cached.results
                     refreshed.results = Array((refreshed.results + prior.filter { conflicts.contains($0.id) })
                         .sorted { ($0.startTime ?? .distantPast) > ($1.startTime ?? .distantPast) }
-                        .prefix(WidgetRefreshService.resultLimit))
+                        .prefix(UpcomingMatchesSnapshot.resultLimit))
                 }
                 let confirmed = knownFinals.union(refreshed.results.map(\.id))
                 if repository.store(refreshed, for: source, completedIDs: confirmed.isEmpty ? nil : confirmed) {
@@ -253,7 +253,7 @@ actor WidgetRefreshCoordinator {
                         fresh.matches.sort { ($0.startTime ?? .distantFuture) < ($1.startTime ?? .distantFuture) }
                         fresh.results = Array((fresh.results + retained.results)
                             .sorted { ($0.startTime ?? .distantPast) > ($1.startTime ?? .distantPast) }
-                            .prefix(WidgetRefreshService.resultLimit))
+                            .prefix(UpcomingMatchesSnapshot.resultLimit))
                         partial = fresh
                     } else {
                         partial = retained
@@ -280,7 +280,6 @@ actor WidgetRefreshCoordinator {
 }
 
 struct WidgetRefreshService {
-    fileprivate static let resultLimit = 5
     private let api: WidgetAPIClient
     fileprivate let lockScreen: Bool
 
@@ -408,7 +407,7 @@ struct WidgetRefreshService {
         let results = matches
             .filter { $0.status == .completed }
             .sorted { ($0.startTime ?? .distantPast) > ($1.startTime ?? .distantPast) }
-            .prefix(Self.resultLimit)
+            .prefix(UpcomingMatchesSnapshot.resultLimit)
         let updated = source.withRefreshedMatches(
             matches.filter { $0.status != .completed },
             results: Array(results),

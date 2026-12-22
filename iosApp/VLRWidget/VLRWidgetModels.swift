@@ -81,6 +81,18 @@ struct UpcomingMatchesSnapshot: Codable, Equatable {
     }
 
     /// Cached results expire at the normal refresh interval or the next scheduled start.
+    static let resultLimit = 5
+
+    mutating func retainFinals(from cache: UpcomingMatchesSnapshot, ids: Set<String>) {
+        matches.removeAll { ids.contains($0.id) }
+        let supplied = Set(results.map(\.id))
+        let missing = cache.results.filter { ids.contains($0.id) && !supplied.contains($0.id) }
+        results = Array((results + missing)
+            .sorted { ($0.startTime ?? .distantPast) > ($1.startTime ?? .distantPast) }
+            .prefix(Self.resultLimit))
+        if spoilersHidden { results = results.map { $0.withoutScores() } }
+    }
+
     var refreshDate: Date {
         let interval: TimeInterval = matches.contains { $0.status == .live } ? 15 * 60 : 30 * 60
         let nextStart = matches.filter { $0.status == .upcoming }
