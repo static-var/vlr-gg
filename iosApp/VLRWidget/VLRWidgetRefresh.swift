@@ -158,7 +158,13 @@ actor WidgetRefreshCoordinator {
     private static let retryInterval: TimeInterval = 5 * 60
 
     private var pending: [String: Task<WidgetRefreshOutcome, Never>] = [:]
-    private var retries: [String: (deadline: Date, partial: UpcomingMatchesSnapshot?)] = [:]
+    private struct Retry {
+        let deadline: Date
+        let partial: UpcomingMatchesSnapshot?
+        let superseded: Set<String>
+    }
+
+    private var retries: [String: Retry] = [:]
 
     func refresh(repository: WidgetSnapshotRepository, service: WidgetRefreshService, now: Date) async -> WidgetRefreshOutcome {
         guard let source = repository.loadSource() else {
@@ -177,26 +183,24 @@ actor WidgetRefreshCoordinator {
         return await refresh(repository: repository, service: service, source: source, cached: refreshed ?? source, now: now)
     }
 
-    private func retryOutcome(
-        partial: UpcomingMatchesSnapshot?, cached: UpcomingMatchesSnapshot, now: Date, deadline: Date
-    ) -> WidgetRefreshOutcome {
-        guard let partial else { return .retry(snapshot: cached, refreshAfter: deadline) }
-        let updated = Set((partial.matches + partial.results).map(\.id))
+    private func retryOutcome(_ retry: Retry, cached: UpcomingMatchesSnapshot, now: Date) -> WidgetRefreshOutcome {
         var fallback = cached
-        fallback.matches.removeAll { updated.contains($0.id) }
-        fallback.results.removeAll { updated.contains($0.id) }
-        if LockScreenMatchState.make(snapshot: partial, now: now) == .noMatches {
-            return .retry(snapshot: fallback, refreshAfter: deadline)
+        fallback.matches.removeAll { retry.superseded.contains($0.id) }
+        fallback.results.removeAll { retry.superseded.contains($0.id) }
+        guard let partial = retry.partial, LockScreenMatchState.make(snapshot: partial, now: now) != .noMatches else {
+            return .retry(snapshot: fallback, refreshAfter: retry.deadline)
         }
-        return .retry(snapshot: partial, refreshAfter: deadline, fallback: fallback)
+        return .retry(snapshot: partial, refreshAfter: retry.deadline, fallback: fallback)
     }
 
     private func refresh(repository: WidgetSnapshotRepository, service: WidgetRefreshService, source: UpcomingMatchesSnapshot, cached: UpcomingMatchesSnapshot, now: Date) async -> WidgetRefreshOutcome {
-        let key = (repository.sourceURL?.absoluteString ?? "") + (repository.refreshedURL?.absoluteString ?? "") + source.sourceSignature
+        let scope = (repository.sourceURL?.absoluteString ?? "") + "|" + (repository.refreshedURL?.absoluteString ?? "") + "|"
+        let key = scope + source.sourceSignature
         if let task = pending[key] { return await task.value }
-        retries = retries.filter { $0.value.deadline > now }
+        let superseded = retries[key]?.superseded ?? []
+        retries = retries.filter { !$0.key.hasPrefix(scope) || ($0.key == key && $0.value.deadline > now) }
         if let retry = retries[key] {
-            return retryOutcome(partial: retry.partial, cached: cached, now: now, deadline: retry.deadline)
+            return retryOutcome(retry, cached: cached, now: now)
         }
         let task = Task<WidgetRefreshOutcome, Never> {
             do {
@@ -212,11 +216,14 @@ actor WidgetRefreshCoordinator {
                 return .retry(snapshot: repository.loadBestSnapshot(), refreshAfter: retryAfter)
             } catch {
                 let retryAfter = now.addingTimeInterval(Self.retryInterval)
-                let partial = repository.loadSource()?.sourceSignature == source.sourceSignature
-                    ? (error as? PartialRefresh)?.snapshot : nil
-                self.retries[key] = (retryAfter, partial)
-                guard let partial else { return .retry(snapshot: repository.loadBestSnapshot(), refreshAfter: retryAfter) }
-                return self.retryOutcome(partial: partial, cached: cached, now: now, deadline: retryAfter)
+                guard repository.loadSource()?.sourceSignature == source.sourceSignature else {
+                    return .retry(snapshot: repository.loadBestSnapshot(), refreshAfter: retryAfter)
+                }
+                let partial = (error as? PartialRefresh)?.snapshot
+                let updated = partial.map { ($0.matches + $0.results).map(\.id) } ?? []
+                let retry = Retry(deadline: retryAfter, partial: partial, superseded: superseded.union(updated))
+                self.retries[key] = retry
+                return self.retryOutcome(retry, cached: cached, now: now)
             }
         }
         pending[key] = task

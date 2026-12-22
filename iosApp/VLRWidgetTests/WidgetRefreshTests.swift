@@ -573,7 +573,10 @@ final class WidgetRefreshTests: XCTestCase {
         let expired = await coordinator.refresh(repository: repository, service: service, now: kickoff)
         XCTAssertEqual(expired, .retry(snapshot: cached, refreshAfter: deadline))
         XCTAssertEqual(recorder.requestPaths.count, 3)
-        _ = await coordinator.refresh(repository: repository, service: service, now: deadline)
+        let failed = await coordinator.refresh(repository: repository, service: service, now: deadline)
+        XCTAssertEqual(failed, .retry(snapshot: cached, refreshAfter: deadline.addingTimeInterval(300)))
+        let throttled = await coordinator.refresh(repository: repository, service: service, now: deadline.addingTimeInterval(1))
+        XCTAssertEqual(throttled, failed)
         XCTAssertEqual(recorder.requestPaths.count, 6)
         XCTAssertEqual(repository.loadBestSnapshot(), original)
     }
