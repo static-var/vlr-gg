@@ -28,7 +28,7 @@ internal suspend fun FavoriteWidgetRemote.matchFeed(favorites: WidgetFavorites):
         async {
           val team = teamResponse(id)
           with(team) {
-            (listOfNotNull(live, next) + recent).filter { it.validSide() != null }
+            (listOfNotNull(live, next) + recent).map { match -> match.takeIf { it.validSide() != null } }
           }
         }
       }
@@ -40,13 +40,16 @@ internal suspend fun FavoriteWidgetRemote.matchFeed(favorites: WidgetFavorites):
           }
         }
       }
-      (eventRequests + teamRequests).awaitAll().flatten().mapNotNull { it.toFavoriteMatch() }
-        .sortedBy { when (it.status) {
-          "LIVE" -> 0
-          "COMPLETED" -> 1
-          else -> 2
-        } }
-        .distinctBy { it.id }
+      val rows = (eventRequests + teamRequests).awaitAll().flatten()
+      val matches = rows.mapNotNull { it?.toFavoriteMatch() }
+      if (rows.isNotEmpty() && matches.isEmpty()) return@coroutineScope null
+      matches.sortedWith(
+        compareByDescending<UpcomingWidgetMatch> { it.status == "COMPLETED" }
+          .thenByDescending { it.status == "LIVE" }
+          .thenByDescending { listOf(it.team1, it.team2).count { name -> name != "TBD" } }
+          .thenByDescending { it.score1 != null && it.score2 != null }
+          .thenByDescending { it.startTimeEpochMillis != null },
+      ).distinctBy { it.id }
     }
   } catch (_: Exception) {
     currentCoroutineContext().ensureActive()

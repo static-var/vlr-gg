@@ -26,6 +26,10 @@ class FavoriteMatchFeedTest {
         "/api/v1/widgets/events/3" -> """{"event_id":"3","name":"Cup","status":"ongoing","upcoming":[
           {$row,"status":"upcoming"},{"id":"42","teams":[],"status":"upcoming"},
           {"vlr_match_id":"456","teams":[],"status":"upcoming","start_time":"2027-01-01T10:00:00Z"}]}"""
+        "/api/v1/widgets/events/4" -> """{"event_id":"4","name":"Cup","status":"completed","recent":[{$row,"status":"completed"}]}"""
+        "/api/v1/widgets/events/5" -> """{"event_id":"5","name":"Cup","status":"ongoing","live":[{"vlr_match_id":"123","teams":[],"status":"live"}]}"""
+        "/api/v1/widgets/events/6" -> """{"event_id":"6","name":"Cup","status":"upcoming","upcoming":[{"teams":[],"status":"tbd"}]}"""
+        "/api/v1/widgets/events/7" -> """{"event_id":"7","name":"Cup","status":"upcoming"}"""
         else -> """{"team_id":"12","name":"Wrong team"}"""
       },
     )
@@ -45,6 +49,21 @@ class FavoriteMatchFeedTest {
     assertEquals(1, live.score1)
     assertEquals(null, favoriteWidgetMatches(matches, 0, true).first().score1)
     assertEquals("Cup", matches.last().event)
+  }
+
+  @Test
+  fun preferFinalStatusThenPopulatedSidesForDuplicateMatches() = runTest {
+    val ids = WidgetFavorites(teamIds = listOf("2"), eventIds = listOf("4"))
+    assertEquals("COMPLETED", remote.matchFeed(ids)?.single()?.status)
+    val live = requireNotNull(remote.matchFeed(ids.copy(eventIds = listOf("5")))).single()
+    assertEquals("A", live.team1)
+    assertEquals(1, live.score1)
+  }
+
+  @Test
+  fun onlyUnusableRowsTriggerFallback() = runTest {
+    assertNull(remote.matchFeed(WidgetFavorites(eventIds = listOf("6"))))
+    assertEquals(emptyList(), remote.matchFeed(WidgetFavorites(eventIds = listOf("7"))))
   }
 
   @Test
