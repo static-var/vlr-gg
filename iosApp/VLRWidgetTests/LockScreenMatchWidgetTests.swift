@@ -40,6 +40,15 @@ final class LockScreenMatchWidgetTests: XCTestCase {
         XCTAssertEqual(LockScreenMatchState.make(snapshot: snapshot(results: [completed(hoursAgo: 25)]), now: now), .noMatches)
     }
 
+    func testCachedKickoffsAtOrBeforeNowAreNotUpcoming() {
+        let stale = [upcoming(in: -60), upcoming(in: 0)]
+        XCTAssertEqual(LockScreenMatchState.make(snapshot: snapshot(matches: stale), now: now), .noMatches)
+        let result = completed(hoursAgo: 1)
+        let next = upcoming(in: 600)
+        let cached = snapshot(matches: stale + [next], results: [result])
+        XCTAssertEqual(LockScreenMatchState.make(snapshot: cached, now: now), .completed(result, next: next))
+    }
+
     func testStateUpcomingOnlyAndNoMatches() {
         let next = upcoming(in: 7_200)
         XCTAssertEqual(LockScreenMatchState.make(snapshot: snapshot(matches: [next]), now: now), .upcoming(next))

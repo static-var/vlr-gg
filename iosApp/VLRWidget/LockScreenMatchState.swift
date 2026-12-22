@@ -15,7 +15,9 @@ enum LockScreenMatchState: Equatable {
         guard let snapshot else { return .needsApp }
         guard snapshot.hasFavorites else { return .noFavorites }
         if let live = snapshot.matches.first(where: { $0.status == .live }) { return .live(live) }
-        let upcoming = snapshot.matches.first { $0.status == .upcoming }
+        let upcoming = snapshot.matches.first {
+            $0.status == .upcoming && ($0.startTime ?? .distantFuture) > now
+        }
         let recent = snapshot.results
             .filter { result in
                 guard let start = result.startTime else { return false }
