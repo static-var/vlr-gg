@@ -540,7 +540,7 @@ final class WidgetRefreshTests: XCTestCase {
         try JSONEncoder().encode(source).write(to: url)
         let repository = WidgetSnapshotRepository(sourceURL: url, refreshedURL: folder.appendingPathComponent("cache.json"))
         let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-01-15T16:00:00Z"))
-        let cached = source.withRefreshedMatches([liveMatch(score1: 1, score2: 0)], at: now.addingTimeInterval(-3600))
+        let cached = source.withRefreshedMatches([liveMatch(score1: 1, score2: 0)], at: now.addingTimeInterval(-900))
         XCTAssertTrue(repository.store(cached, for: source))
         let rows = (0...5).map { index in
             #"{"vlr_match_id":"\#(42 + index)","status":"completed","teams":[],"start_time":"2027-01-15T15:0\#(index):00Z"}"#
@@ -554,8 +554,12 @@ final class WidgetRefreshTests: XCTestCase {
         guard case .retry(let partial, let deadline, let fallback) = first else { return XCTFail("Expected retry") }
         XCTAssertEqual(partial?.results.map(\.id), ["47", "46", "45", "44", "43"])
         XCTAssertEqual(fallback?.matches, [])
-        let offline = WidgetRefreshService(api: RequestRecorder(responses: [:]).client(), lockScreen: true)
+        XCTAssertEqual(deadline, now.addingTimeInterval(300))
+        XCTAssertGreaterThan(try XCTUnwrap(fallback).refreshDate, deadline)
+        let failedRequests = RequestRecorder(responses: [:])
+        let offline = WidgetRefreshService(api: failedRequests.client(), lockScreen: true)
         let retry = await coordinator.refresh(repository: repository, service: offline, now: deadline)
+        XCTAssertEqual(failedRequests.requestPaths.last, favoriteMatchesPath)
         XCTAssertEqual(retry.snapshot, partial)
         XCTAssertEqual(repository.loadBestSnapshot()?.matches, [])
         let stale = RequestRecorder(responses: [
