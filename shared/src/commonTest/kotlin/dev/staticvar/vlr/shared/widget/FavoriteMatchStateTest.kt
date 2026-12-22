@@ -55,6 +55,23 @@ class FavoriteMatchStateTest {
   }
 
   @Test
+  fun partialMatchFeedKeepsMissingFavoritesAndEnrichesSparseRows() = runTest {
+    val live = upcoming("live", now).copy(status = "LIVE", score1 = 1, score2 = 0)
+    val final = result("final", now - hour)
+    val old = snapshot(emptyList(), listOf(final)).copy(matchCandidates = listOf(live))
+    val next = upcoming("next", Long.MAX_VALUE)
+    val partial = old.widgetFeeds(old.favorites, EntityMatchFeed(listOf(next), false), true) { error("offline") }
+    assertEquals(listOf(next, live, final), partial.candidates)
+    assertEquals(true, partial.partial)
+    val sparse = UpcomingWidgetMatch("live", "", "TBD", "TBD", status = "LIVE")
+    for (complete in listOf(true, false)) {
+      val feed = EntityMatchFeed(listOf(sparse), complete)
+      val updated = old.widgetFeeds(old.favorites, feed, false) { error("offline") }
+      assertEquals(live, updated.candidates?.first())
+    }
+  }
+
+  @Test
   fun failedScheduleRefreshKeepsOnlyMatchingFavorites() = runTest {
     val schedule = listOf(upcoming("schedule", Long.MAX_VALUE))
     val candidates = listOf(upcoming("next", now + 2 * hour))
@@ -66,9 +83,9 @@ class FavoriteMatchStateTest {
     val both = old.widgetFeeds(old.favorites, partial, true) { error("offline") }
     assertEquals(123L, both.scheduleRefreshedAtEpochMillis)
     assertEquals(schedule, both.schedule)
-    assertEquals(listOf(live), both.candidates)
+    assertEquals(listOf(live) + schedule, both.candidates)
     val matchOnly = old.widgetFeeds(old.favorites, partial, false) { error("offline") }
-    assertEquals(listOf(live), matchOnly.schedule)
+    assertEquals(listOf(live) + schedule, matchOnly.schedule)
     assertNull(matchOnly.scheduleRefreshedAtEpochMillis)
     val fetched = old.widgetFeeds(old.favorites, partial, false) { schedule }
     assertEquals(schedule, fetched.schedule)
