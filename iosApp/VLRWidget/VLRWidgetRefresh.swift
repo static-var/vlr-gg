@@ -170,7 +170,7 @@ actor WidgetRefreshCoordinator {
     }
 
     private func refresh(repository: WidgetSnapshotRepository, service: WidgetRefreshService, source: UpcomingMatchesSnapshot, cached: UpcomingMatchesSnapshot, now: Date) async -> WidgetRefreshOutcome {
-        let key = (repository.sourceURL?.absoluteString ?? "") + source.sourceSignature
+        let key = (repository.sourceURL?.absoluteString ?? "") + (repository.refreshedURL?.absoluteString ?? "") + source.sourceSignature
         if let task = pending[key] { return await task.value }
         retryAfter = retryAfter.filter { $0.value > now }
         if let retryAfter = retryAfter[key] {
@@ -204,9 +204,49 @@ actor WidgetRefreshCoordinator {
 struct WidgetRefreshService {
     private static let resultLimit = 5
     private let api: WidgetAPIClient
+    private let lockScreen: Bool
 
-    init(api: WidgetAPIClient = .live(authorization: GeneratedBuildConfig.authToken)) {
+    init(api: WidgetAPIClient = .live(authorization: GeneratedBuildConfig.authToken), lockScreen: Bool = false) {
         self.api = api
+        self.lockScreen = lockScreen
+    }
+
+    private func entityMatches(_ favorites: WidgetFavoriteIDs) async throws -> [UpcomingMatch]? {
+        let teams = Set(favorites.teamIds)
+        let events = Set(favorites.eventIds)
+        guard favorites.matchIds.isEmpty, favorites.playerIds.isEmpty,
+              (1...4).contains(teams.count + events.count),
+              teams.allSatisfy(validWidgetID), events.allSatisfy(validWidgetID) else { return nil }
+
+        return try await withThrowingTaskGroup(of: (String, [UpcomingMatch]).self) { group in
+            for id in teams {
+                group.addTask {
+                    let response: TeamResponse = try await api.get("/api/v1/widgets/teams/\(id)")
+                    guard response.team_id == id, widgetField(response.name) != nil else {
+                        throw WidgetRefreshError.invalidResponse
+                    }
+                    let matches = [response.live, response.next].compactMap { $0 } + (response.recent ?? [])
+                    return ("team/\(id)", matches.compactMap { match in
+                        guard match.teams.count == 2, let side = match.side, match.teams.indices.contains(side),
+                              match.teams[side].vlr_team_id ?? id == id else { return nil }
+                        return match.lockScreenMatch(event: "")
+                    })
+                }
+            }
+            for id in events {
+                group.addTask {
+                    let response: EventResponse = try await api.get("/api/v1/widgets/events/\(id)")
+                    guard response.event_id == id, let name = widgetField(response.name) else {
+                        throw WidgetRefreshError.invalidResponse
+                    }
+                    let matches = (response.live ?? []) + (response.upcoming ?? []) + (response.recent ?? [])
+                    return ("event/\(id)", matches.compactMap { $0.lockScreenMatch(event: name) })
+                }
+            }
+            var batches: [(String, [UpcomingMatch])] = []
+            for try await batch in group { batches.append(batch) }
+            return batches.sorted { $0.0 < $1.0 }.flatMap(\.1)
+        }
     }
 
     func refresh(source: UpcomingMatchesSnapshot, now: Date = .now) async throws -> UpcomingMatchesSnapshot {
@@ -217,13 +257,31 @@ struct WidgetRefreshService {
             throw WidgetRefreshError.invalidResponse
         }
 
-        let remote: [RemoteMatchPreview] = try await api.get(
-            "/api/v1/favorites/\(source.clientId)/matches?include_results=true"
-        )
+        var candidates: [UpcomingMatch]
+        if lockScreen, let matches = try? await entityMatches(source.favorites) {
+            candidates = matches
+        } else {
+            try Task.checkCancellation()
+            let remote: [RemoteMatchPreview] = try await api.get(
+                "/api/v1/favorites/\(source.clientId)/matches?include_results=true"
+            )
+            candidates = remote.compactMap(\.widgetMatch)
+        }
+        if lockScreen {
+            candidates = candidates.filter { match in
+                validWidgetID(match.id) && (match.status != .upcoming || (match.startTime ?? .distantFuture) > now)
+            }.sorted { left, right in
+                if left.status != right.status {
+                    return left.status == .live || right.status == .upcoming
+                }
+                if left.startTime != right.startTime {
+                    return (left.startTime ?? .distantFuture) < (right.startTime ?? .distantFuture)
+                }
+                return left.id < right.id
+            }
+        }
         var seen = Set<String>()
-        let matches = remote
-            .filter { seen.insert($0.id).inserted }
-            .compactMap(\.widgetMatch)
+        let matches = candidates.filter { seen.insert($0.id).inserted }
         let results = matches
             .filter { $0.status == .completed }
             .sorted { ($0.startTime ?? .distantPast) > ($1.startTime ?? .distantPast) }
@@ -324,4 +382,21 @@ private func normalizedMatchFormat(_ value: String) -> String {
     let compact = value.replacingOccurrences(of: " ", with: "").uppercased()
     guard compact.hasPrefix("BO"), Int(compact.dropFirst(2)) != nil else { return "" }
     return compact
+}
+
+private extension WidgetAPIMatch {
+    func lockScreenMatch(event: String) -> UpcomingMatch? {
+        guard let id = vlr_match_id, validWidgetID(id), teams.count <= 2,
+              let status = RemoteMatchStatus(status == "tbd" ? "upcoming" : status).widgetStatus else { return nil }
+        let left = teams.first, right = teams.dropFirst().first
+        return UpcomingMatch(
+            id: id, event: widgetField(tournament) ?? event,
+            team1: widgetField(left?.name) ?? "TBD", team2: widgetField(right?.name) ?? "TBD",
+            startTimeEpochMillis: epochMillis(start_time), status: status,
+            score1: left?.score, score2: right?.score, format: best_of.map { "BO\($0)" } ?? "",
+            stage: widgetField(stage) ?? widgetField(label) ?? "",
+            team1Id: left?.vlr_team_id, team2Id: right?.vlr_team_id,
+            team1Tag: widgetField(left?.code), team2Tag: widgetField(right?.code)
+        )
+    }
 }

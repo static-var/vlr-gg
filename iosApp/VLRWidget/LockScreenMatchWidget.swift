@@ -11,8 +11,11 @@ struct LockScreenMatchProvider: TimelineProvider {
     private let refreshService: WidgetRefreshService
 
     init(
-        repository: WidgetSnapshotRepository = WidgetSnapshotRepository(),
-        refreshService: WidgetRefreshService = WidgetRefreshService()
+        repository: WidgetSnapshotRepository = WidgetSnapshotRepository(
+            refreshedURL: VLRWidgetContract.snapshotURL?.deletingLastPathComponent()
+                .appendingPathComponent("lock-screen-match-refreshed.json")
+        ),
+        refreshService: WidgetRefreshService = WidgetRefreshService(lockScreen: true)
     ) {
         self.repository = repository
         self.refreshService = refreshService
