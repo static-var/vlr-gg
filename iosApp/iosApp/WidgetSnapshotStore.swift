@@ -68,8 +68,23 @@ enum WidgetSnapshotStore {
                 }
                 let restore = !configuration.spoilersHidden && (previous.spoilersHidden || cache.needsRefresh == true)
                 var partial = cache.partial?.usingConfiguration(from: configuration)
+                if replaced, var retained = partial {
+                    let confirmed = Set(fallback.results.map(\.id))
+                    retained.retainFinals(from: fallback, ids: confirmed)
+                    for row in fallback.matches {
+                        if let index = retained.matches.firstIndex(where: { $0.id == row.id }) {
+                            if row.status != .live || retained.matches[index].status != .live {
+                                retained.matches[index] = row
+                            }
+                        } else {
+                            retained.matches.append(row)
+                        }
+                    }
+                    partial = retained
+                }
                 if restore {
                     func visible(_ row: UpcomingMatch) -> UpcomingMatch {
+                        guard row.score1 == nil || row.score2 == nil else { return row }
                         guard let scored = configuration.matches.first(where: {
                             $0.id == row.id && $0.status == row.status && $0.team1 == row.team1 && $0.team2 == row.team2 &&
                                 $0.score1 != nil && $0.score2 != nil

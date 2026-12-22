@@ -219,11 +219,8 @@ actor WidgetRefreshCoordinator {
                 var refreshed = try await service.refresh(source: cached, now: now)
                 let conflicts = knownFinals.intersection(refreshed.matches.map(\.id))
                 if !conflicts.isEmpty {
-                    refreshed.matches.removeAll { conflicts.contains($0.id) }
-                    let prior = (priorPartial?.results ?? []) + cached.results
-                    refreshed.results = Array((refreshed.results + prior.filter { conflicts.contains($0.id) })
-                        .sorted { ($0.startTime ?? .distantPast) > ($1.startTime ?? .distantPast) }
-                        .prefix(UpcomingMatchesSnapshot.resultLimit))
+                    if let priorPartial { refreshed.retainFinals(from: priorPartial, ids: conflicts) }
+                    refreshed.retainFinals(from: cached, ids: conflicts)
                 }
                 let confirmed = knownFinals.union(refreshed.results.map(\.id))
                 if repository.store(refreshed, for: source, completedIDs: confirmed.isEmpty ? nil : confirmed) {

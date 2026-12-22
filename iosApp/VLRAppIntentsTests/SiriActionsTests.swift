@@ -142,6 +142,30 @@ final class SiriActionsTests: XCTestCase {
         XCTAssertNil(final.score1)
         XCTAssertNil(final.score2)
 
+        try data.write(to: url)
+        try JSONEncoder().encode(envelope).write(to: caches[1])
+        var stale = try JSONDecoder().decode(VLR.UpcomingMatchesSnapshot.self, from:
+            Data(String(decoding: data, as: UTF8.self).replacingOccurrences(of: "13,", with: "11,").utf8)
+        )
+        for timestamp: Int64 in [789, 790] {
+            stale.savedAtEpochMillis = timestamp
+            try WidgetSnapshotStore.write(JSONEncoder().encode(stale), to: url, configuration: stale)
+        }
+        let retained = try JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: Data(contentsOf: caches[1]))
+        XCTAssertEqual(stale.matches.first?.score1, 11)
+        XCTAssertEqual(retained.partial?.matches.first?.score1, 13)
+
+        stale.savedAtEpochMillis += 1
+        stale.matches = []
+        stale.results = try JSONDecoder().decode(VLR.UpcomingMatchesSnapshot.self, from:
+            Data(String(decoding: data, as: UTF8.self).replacingOccurrences(of: "41", with: "42").utf8)
+        ).results
+        try WidgetSnapshotStore.write(JSONEncoder().encode(stale), to: url, configuration: stale)
+        let finished = try JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: Data(contentsOf: caches[1]))
+        XCTAssertEqual(finished.partial?.matches, [])
+        XCTAssertTrue(finished.partial?.results.contains { $0.id == "42" } == true)
+        XCTAssertEqual(finished.needsRefresh, true)
+
         for publishFirst in [true, false] {
             try data.write(to: url)
             try JSONEncoder().encode(envelope).write(to: caches[1])
