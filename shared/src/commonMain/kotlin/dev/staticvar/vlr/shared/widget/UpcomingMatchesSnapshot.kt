@@ -128,7 +128,7 @@ public fun favoriteWidgetMatches(
   )
   .toList()
 
-internal fun favoriteWidgetResults(matches: List<UpcomingWidgetMatch>, spoilersHidden: Boolean): List<UpcomingWidgetMatch> = matches
+public fun favoriteWidgetResults(matches: List<UpcomingWidgetMatch>, spoilersHidden: Boolean): List<UpcomingWidgetMatch> = matches
   .asSequence()
   .filter { it.status == MatchStatus.COMPLETED.name }
   .distinctBy(UpcomingWidgetMatch::id)
