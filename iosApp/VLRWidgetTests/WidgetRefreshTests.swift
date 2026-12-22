@@ -583,6 +583,25 @@ final class WidgetRefreshTests: XCTestCase {
         guard case .available = full else { return XCTFail("Expected full refresh") }
         XCTAssertEqual(full.snapshot?.matches, [])
         XCTAssertNil(repository.loadEnvelope(for: source)?.partial)
+
+        let complete = RequestRecorder(responses: [
+            "/api/v1/widgets/teams/88": .ok(#"{"team_id":"88","name":"Alpha","recent":[]}"#),
+            "/api/v1/widgets/events/77": .ok(#"{"event_id":"77","name":"Cup","status":"ongoing","recent":[\#(rows)]}"#)
+        ])
+        let clean = WidgetSnapshotRepository(sourceURL: url, refreshedURL: folder.appendingPathComponent("full.json"))
+        let result = await WidgetRefreshCoordinator().refresh(
+            repository: clean, service: WidgetRefreshService(api: complete.client(), lockScreen: true), now: now
+        )
+        XCTAssertEqual(result.snapshot?.results.count, 5)
+        XCTAssertTrue(clean.loadEnvelope(for: source)?.completedIDs?.contains("42") == true)
+
+        let unwritable = WidgetSnapshotRepository(sourceURL: url, refreshedURL: nil)
+        let memory = WidgetRefreshCoordinator()
+        _ = await memory.refresh(repository: unwritable, service: service, now: now)
+        let retried = await memory.refresh(
+            repository: unwritable, service: WidgetRefreshService(api: successful.client(), lockScreen: true), now: deadline
+        )
+        XCTAssertEqual(retried.snapshot?.matches, [])
     }
 
     func testPartialRefreshFallsBackToCacheAtKickoffBeforeRetry() async throws {

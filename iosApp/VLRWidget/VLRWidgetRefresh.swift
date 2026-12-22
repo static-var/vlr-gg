@@ -171,6 +171,7 @@ actor WidgetRefreshCoordinator {
         let deadline: Date
         let partial: UpcomingMatchesSnapshot?
         let superseded: Set<String>
+        let completedIDs: Set<String>
     }
 
     private var retries: [String: Retry] = [:]
@@ -209,7 +210,9 @@ actor WidgetRefreshCoordinator {
         if let task = pending[key] { return await task.value }
         let previous = retries[key]
         let priorPartial = previous?.partial ?? envelope?.partial?.usingConfiguration(from: source)
-        let knownFinals = service.lockScreen ? (envelope?.completedIDs ?? []).union(cached.results.map(\.id)) : []
+        let knownFinals = service.lockScreen
+            ? (envelope?.completedIDs ?? []).union(previous?.completedIDs ?? []).union(cached.results.map(\.id))
+            : []
         retries = retries.filter { !$0.key.hasPrefix(scope) || ($0.key == key && $0.value.deadline > now) }
         if let retry = retries[key] {
             return retryOutcome(retry, cached: cached, now: now)
@@ -217,12 +220,13 @@ actor WidgetRefreshCoordinator {
         let task = Task<WidgetRefreshOutcome, Never> {
             do {
                 var refreshed = try await service.refresh(source: cached, now: now)
+                let confirmed = knownFinals.union(refreshed.results.map(\.id))
+                refreshed.results = Array(refreshed.results.prefix(UpcomingMatchesSnapshot.resultLimit))
                 let conflicts = knownFinals.intersection(refreshed.matches.map(\.id))
                 if !conflicts.isEmpty {
                     if let priorPartial { refreshed.retainFinals(from: priorPartial, ids: conflicts) }
                     refreshed.retainFinals(from: cached, ids: conflicts)
                 }
-                let confirmed = knownFinals.union(refreshed.results.map(\.id))
                 if repository.store(refreshed, for: source, completedIDs: confirmed.isEmpty ? nil : confirmed) {
                     let snapshot = repository.loadBestSnapshot() ?? refreshed
                     return .available(snapshot: snapshot, refreshAfter: snapshot.refreshDate)
@@ -257,7 +261,8 @@ actor WidgetRefreshCoordinator {
                     }
                 }
                 let retry = Retry(
-                    deadline: retryAfter, partial: partial, superseded: (previous?.superseded ?? []).union(updated)
+                    deadline: retryAfter, partial: partial, superseded: (previous?.superseded ?? []).union(updated),
+                    completedIDs: finals
                 )
                 if update != nil {
                     var filtered = cached
@@ -404,16 +409,16 @@ struct WidgetRefreshService {
         let results = matches
             .filter { $0.status == .completed }
             .sorted { ($0.startTime ?? .distantPast) > ($1.startTime ?? .distantPast) }
-            .prefix(UpcomingMatchesSnapshot.resultLimit)
         let updated = source.withRefreshedMatches(
             matches.filter { $0.status != .completed },
-            results: Array(results),
+            results: results,
             at: now
         )
         if aggregateFailure != nil {
             var partial = updated
             partial.savedAtEpochMillis = source.savedAtEpochMillis
-            let finals = Set(matches.filter { $0.status == .completed }.map(\.id))
+            let finals = Set(results.map(\.id))
+            partial.results = Array(results.prefix(UpcomingMatchesSnapshot.resultLimit))
             throw PartialRefresh(completedIDs: finals, snapshot: partial)
         }
         return updated
