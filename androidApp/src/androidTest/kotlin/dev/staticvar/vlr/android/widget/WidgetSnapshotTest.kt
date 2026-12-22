@@ -404,6 +404,66 @@ class WidgetSnapshotTest {
   }
 
   @Test
+  fun partialWorkerCannotRestoreLiveMatchAfterConcurrentCompletion() = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val previous = WidgetSnapshotStore.read(context)
+    val file = context.getFileStreamPath("upcoming_matches_widget.json")
+    val now = System.currentTimeMillis()
+    val live = UpcomingWidgetMatch("501", "Cup", "A", "B", status = "LIVE")
+    val source = UpcomingMatchesSnapshot(
+      savedAtEpochMillis = now - 3000,
+      clientId = "partial-test",
+      hasFavorites = true,
+      favorites = WidgetFavorites(teamIds = listOf("11", "12")),
+      matches = emptyList(),
+      theme = WidgetTheme(0, 1, 2, 3, 4, 5, false),
+    )
+    val initial = source.copy(matchCandidates = listOf(live), matchRefreshedAtEpochMillis = now - 2000)
+    val finished = initial.copy(
+      matchCandidates = emptyList(),
+      results = listOf(live.copy(status = "COMPLETED")),
+      matchRefreshedAtEpochMillis = now - 1000,
+    )
+    val partial = initial.copy(
+      partialMatchFeed = true,
+      carriedLiveSince = mapOf(live.id to now - 2000),
+      matchRefreshedAtEpochMillis = now,
+    )
+    fun read() = json.decodeFromString<UpcomingMatchesSnapshot>(requireNotNull(WidgetSnapshotStore.read(context)))
+    try {
+      WidgetSnapshotStore.writeIfChanged(context, json.encodeToString(initial))
+      val base = requireNotNull(WidgetSnapshotStore.read(context))
+      suspend fun commit(value: UpcomingMatchesSnapshot) =
+        WidgetSnapshotStore.replaceIfUnchanged(context, base, json.encodeToString(value))
+      assertEquals(SnapshotReplaceResult.WRITTEN, commit(finished))
+      assertEquals(SnapshotReplaceResult.STALE, commit(partial))
+      val retained = read()
+      assertEquals(finished.matchCandidates, retained.matchCandidates)
+      assertEquals(finished.results, retained.results)
+      assertFalse(retained.partialMatchFeed)
+      assertTrue(retained.carriedLiveSince.isEmpty())
+
+      file.writeText(base)
+      val metadata = source.copy(theme = source.theme.copy(monospace = true))
+      WidgetSnapshotStore.writeIfChanged(context, json.encodeToString(metadata))
+      assertEquals(SnapshotReplaceResult.WRITTEN, commit(partial))
+      WidgetSnapshotStore.writeIfChanged(context, json.encodeToString(source))
+      val merged = read()
+      assertTrue(merged.partialMatchFeed)
+      assertEquals(partial.carriedLiveSince, merged.carriedLiveSince)
+      assertEquals(partial.matchCandidates, merged.matchCandidates)
+      assertEquals(SnapshotReplaceResult.WRITTEN, commit(finished))
+      val complete = read()
+      assertEquals(finished.matchCandidates, complete.matchCandidates)
+      assertEquals(finished.results, complete.results)
+      assertFalse(complete.partialMatchFeed)
+      assertTrue(complete.carriedLiveSince.isEmpty())
+    } finally {
+      if (previous == null) file.delete() else file.writeText(previous)
+    }
+  }
+
+  @Test
   fun snapshotRevisionChangesOnlyWhenContentIsWritten() = runBlocking {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val previous = WidgetSnapshotStore.read(context)

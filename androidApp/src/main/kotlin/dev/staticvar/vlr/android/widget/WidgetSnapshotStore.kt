@@ -69,9 +69,14 @@ internal object WidgetSnapshotStore {
     ) return null
     val now = System.currentTimeMillis()
     fun fresh(time: Long?): Boolean = time != null && now - time in 0L until 30 * 60 * 1000L
-    val useFeed = cached.matchCandidates != null && fresh(cached.matchRefreshedAtEpochMillis) &&
-      (cached.matchRefreshedAtEpochMillis ?: 0) > (current.matchRefreshedAtEpochMillis ?: 0)
     val expected = expectedJson?.let { parseUpcomingMatchesSnapshot(it, codec) ?: return null }
+    val stalePartial = cached.partialMatchFeed && expected != null &&
+      expected.matchRefreshedAtEpochMillis != current.matchRefreshedAtEpochMillis
+    val replacesPartial = expected != null && current.partialMatchFeed && !cached.partialMatchFeed &&
+      (cached.matchRefreshedAtEpochMillis ?: 0) > (expected.matchRefreshedAtEpochMillis ?: 0)
+    val newerFeed = (cached.matchRefreshedAtEpochMillis ?: 0) > (current.matchRefreshedAtEpochMillis ?: 0)
+    val useFeed = !stalePartial && cached.matchCandidates != null && fresh(cached.matchRefreshedAtEpochMillis) &&
+      (newerFeed || replacesPartial)
     val foreground = if (expected == null) {
       current.scheduleDigest()
     } else {
@@ -101,6 +106,8 @@ internal object WidgetSnapshotStore {
         scheduleRefreshedAtEpochMillis = if (useSchedule) scheduleTime else current.scheduleRefreshedAtEpochMillis,
         schedulePatchedAtEpochMillis = if (useSchedule) patchTime else current.schedulePatchedAtEpochMillis,
         matchCandidates = if (useFeed) cached.matchCandidates else current.matchCandidates,
+        partialMatchFeed = if (useFeed) cached.partialMatchFeed else current.partialMatchFeed,
+        carriedLiveSince = if (useFeed) cached.carriedLiveSince else current.carriedLiveSince,
         results = if (useFeed) cached.results else current.results,
         matchRefreshedAtEpochMillis = if (useFeed) cached.matchRefreshedAtEpochMillis else current.matchRefreshedAtEpochMillis,
       ),
