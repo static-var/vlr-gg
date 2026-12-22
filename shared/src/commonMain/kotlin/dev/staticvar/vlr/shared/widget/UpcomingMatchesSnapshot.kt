@@ -29,6 +29,8 @@ public data class UpcomingMatchesSnapshot(
   /** The dedicated Favorite Match feed, independent of the Upcoming schedule. */
   val matchCandidates: List<UpcomingWidgetMatch>? = null,
   val matchRefreshedAtEpochMillis: Long? = null,
+  val partialMatchFeed: Boolean = false,
+  val carriedLiveSince: Map<String, Long> = emptyMap(),
   /** Last foreground schedule before Android merged a worker refresh. */
   val foregroundScheduleDigest: String? = null,
   val scheduleRefreshedAtEpochMillis: Long? = null,

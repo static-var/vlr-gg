@@ -47,6 +47,8 @@ public suspend fun refreshFavoriteWidgetSnapshot(
     matches = favoriteWidgetMatches(schedule, now, hidden),
     matchCandidates = candidates?.let { favoriteWidgetMatches(it, now, hidden) },
     matchRefreshedAtEpochMillis = null,
+    partialMatchFeed = feeds.partial,
+    carriedLiveSince = feeds.carriedLiveSince,
     results = favoriteWidgetResults(candidates ?: schedule, hidden),
     favorites = ids,
     spoilersHidden = hidden,
@@ -73,17 +75,19 @@ internal data class WidgetFeeds(
   val scheduleRefreshedAtEpochMillis: Long?,
   val patchedAt: Long? = null,
   val partial: Boolean = false,
+  val carriedLiveSince: Map<String, Long> = emptyMap(),
 )
 
 internal suspend fun UpcomingMatchesSnapshot.widgetFeeds(
   ids: WidgetFavorites,
   feed: EntityMatchFeed?,
   hasUpcomingWidget: Boolean,
+  now: Long = Clock.System.now().toEpochMilliseconds(),
   fetch: suspend () -> List<UpcomingWidgetMatch>,
 ): WidgetFeeds {
   val previous = if (favorites == ids) (matchCandidates ?: matches) + results else emptyList()
   val byId = (if (favorites == ids) matches else emptyList()).plus(previous).associateBy { it.id }
-  val enriched = feed?.matches?.map { row -> byId[row.id]?.let(row::mergeWith) ?: row }
+  val enriched = feed?.matches?.map { row -> byId[row.id]?.let { row.mergeWith(it, now) } ?: row }
   val candidates = enriched?.takeIf { feed.complete }
   if (candidates != null && !hasUpcomingWidget) return WidgetFeeds(candidates, candidates, null)
   return try {
@@ -94,25 +98,31 @@ internal suspend fun UpcomingMatchesSnapshot.widgetFeeds(
     currentCoroutineContext().ensureActive()
     val usable = enriched ?: throw error
     if (!feed.complete) {
-      val now = Clock.System.now().toEpochMilliseconds()
       val partial = copy(
+        carriedLiveSince = emptyMap(),
         hasFavorites = true,
         matchCandidates = favoriteWidgetMatches(usable, now, spoilersHidden),
         results = favoriteWidgetResults(usable, spoilersHidden),
       )
       if (favoriteMatchState(partial, now) == FavoriteMatchState.NoMatches) throw error
     }
-    val combined = if (feed.complete) usable else (usable + previous).distinctBy { it.id }
-    if (!hasUpcomingWidget || favorites != ids) return WidgetFeeds(combined, combined, null, partial = !feed.complete)
     val fresh = usable.associateBy { it.id }
-    val schedule = matches.map { cached -> fresh[cached.id]?.mergeWith(cached) ?: cached }
+    val omitted = if (feed.complete) emptyList() else previous.filterNot { it.id in fresh }
+    val carried = omitted.filter { it.status == "LIVE" }.associate { row ->
+      row.id to (carriedLiveSince[row.id] ?: matchRefreshedAtEpochMillis ?: now)
+    }.filterValues { now - it in 0L until CarriedLiveWindowMillis }
+    val combined = usable + omitted.filter { it.status != "LIVE" || it.id in carried }
+    if (!hasUpcomingWidget || favorites != ids) {
+      return WidgetFeeds(combined, combined, null, partial = !feed.complete, carriedLiveSince = carried)
+    }
+    val schedule = matches.map { cached -> fresh[cached.id]?.mergeWith(cached, now) ?: cached }
     val patchTime = if (schedule != matches) Clock.System.now().toEpochMilliseconds() else schedulePatchedAtEpochMillis
-    WidgetFeeds(schedule, combined, scheduleRefreshedAtEpochMillis, patchTime, !feed.complete)
+    WidgetFeeds(schedule, combined, scheduleRefreshedAtEpochMillis, patchTime, !feed.complete, carried)
   }
 }
 
-private fun UpcomingWidgetMatch.mergeWith(cached: UpcomingWidgetMatch): UpcomingWidgetMatch {
-  if (cached.status == "LIVE" && status == "UPCOMING") return cached
+private fun UpcomingWidgetMatch.mergeWith(cached: UpcomingWidgetMatch, now: Long): UpcomingWidgetMatch {
+  if (cached.status == "LIVE" && status == "UPCOMING" && (startTimeEpochMillis ?: 0L) <= now) return cached
   if (status != cached.status) return this
   fun compatible(id: String?, oldId: String?, name: String, oldName: String): Boolean =
     if (id != null && oldId != null) id == oldId else name == "TBD" || oldName == "TBD" || name == oldName

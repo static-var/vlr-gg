@@ -21,7 +21,11 @@ public fun favoriteMatchState(snapshot: UpcomingMatchesSnapshot?, nowEpochMillis
   if (snapshot == null) return FavoriteMatchState.NeedsApp
   if (!snapshot.hasFavorites) return FavoriteMatchState.NoFavorites
   val matches = snapshot.matchCandidates ?: snapshot.matches
-  matches.firstOrNull { it.has(MatchStatus.LIVE) }?.let { return FavoriteMatchState.Live(it) }
+  matches.firstOrNull { match ->
+    match.has(MatchStatus.LIVE) && snapshot.carriedLiveSince[match.id]?.let {
+      nowEpochMillis - it in 0L until CarriedLiveWindowMillis
+    } != false
+  }?.let { return FavoriteMatchState.Live(it) }
   val upcoming = matches.firstOrNull { match ->
     match.has(MatchStatus.UPCOMING) && match.startTimeEpochMillis.let { it == null || it > nowEpochMillis }
   }
@@ -51,5 +55,7 @@ public val UpcomingWidgetMatch.winner: MatchSide?
   }
 
 private fun UpcomingWidgetMatch.has(status: MatchStatus) = this.status.equals(status.name, ignoreCase = true)
+
+internal const val CarriedLiveWindowMillis = 30 * 60 * 1000L
 
 private val CompletedWindowMillis = 24.hours.inWholeMilliseconds

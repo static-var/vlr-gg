@@ -55,6 +55,30 @@ class FavoriteMatchStateTest {
   }
 
   @Test
+  fun partialRetriesDoNotRenewOmittedLiveMatchesAndFutureKickoffsReplaceThem() = runTest {
+    val live = upcoming("live", now - hour).copy(status = "LIVE", score1 = 1, score2 = 0)
+    val next = upcoming("next", now + hour)
+    val old = snapshot(listOf(live)).copy(matchRefreshedAtEpochMillis = now)
+    val partial = EntityMatchFeed(listOf(next), false)
+    val first = old.widgetFeeds(old.favorites, partial, true, now + 1000) { error("offline") }
+    val stored = old.copy(
+      matchCandidates = first.candidates,
+      matchRefreshedAtEpochMillis = now + 1000,
+      carriedLiveSince = first.carriedLiveSince,
+    )
+    assertEquals(FavoriteMatchState.Live(live), favoriteMatchState(stored, now + 1000))
+    val expiry = now + CarriedLiveWindowMillis
+    assertEquals(FavoriteMatchState.Upcoming(next), favoriteMatchState(stored, expiry))
+    val retry = stored.widgetFeeds(old.favorites, partial, true, expiry) { error("offline") }
+    assertEquals(listOf(next), retry.candidates)
+    val moved = listOf(upcoming("live", now + hour))
+    val complete = EntityMatchFeed(moved, true)
+    val updated = old.widgetFeeds(old.favorites, complete, true, now) { error("offline") }
+    assertEquals(moved, updated.candidates)
+    assertEquals(moved, updated.schedule)
+  }
+
+  @Test
   fun partialMatchFeedKeepsMissingFavoritesAndEnrichesSparseRows() = runTest {
     val live = upcoming("live", now).copy(status = "LIVE", score1 = 1, score2 = 0)
     val final = result("final", now - hour)
