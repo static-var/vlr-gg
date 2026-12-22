@@ -76,11 +76,24 @@ final class SiriActionsTests: XCTestCase {
         let source = try JSONDecoder().decode(VLR.UpcomingMatchesSnapshot.self, from: data)
         let matchesJSON = String(decoding: try JSONEncoder().encode(source.matches), as: UTF8.self)
         try data.write(to: url)
-        for cache in caches { try data.write(to: cache) }
+        try data.write(to: caches[0])
+        var refreshed = source
+        refreshed.savedAtEpochMillis = 456
+        refreshed.results = try JSONDecoder().decode(VLR.UpcomingMatchesSnapshot.self, from:
+            Data(String(decoding: data, as: UTF8.self).replacingOccurrences(of: "41", with: "99").utf8)
+        ).results
+        let envelope = RefreshedSnapshotEnvelope(sourceSignature: source.sourceSignature, snapshot: refreshed)
+        try JSONEncoder().encode(envelope).write(to: caches[1])
         try await WidgetSnapshotStore.setSpoilersHidden(true, matchesJSON: matchesJSON, snapshotURL: url)
         let hidden = try JSONDecoder().decode(VLR.UpcomingMatchesSnapshot.self, from: Data(contentsOf: url))
         XCTAssertTrue(hidden.spoilersHidden)
-        for cache in caches { XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path)) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: caches[0].path))
+        let cache = try JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: Data(contentsOf: caches[1]))
+        XCTAssertEqual(cache.sourceSignature, hidden.sourceSignature)
+        XCTAssertEqual(cache.snapshot.results.first?.id, "99")
+        XCTAssertEqual(cache.snapshot.savedAtEpochMillis, 456)
+        XCTAssertNil(cache.snapshot.results.first?.score1)
+        XCTAssertNil(cache.snapshot.matches.first?.score2)
         XCTAssertNil(hidden.matches.first?.score1)
         XCTAssertNil(hidden.matches.first?.score2)
         XCTAssertEqual(hidden.results.first?.id, "41")
