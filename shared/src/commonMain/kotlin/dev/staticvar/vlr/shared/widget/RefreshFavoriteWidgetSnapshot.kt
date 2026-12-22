@@ -126,7 +126,7 @@ internal suspend fun UpcomingMatchesSnapshot.widgetFeeds(
 }
 
 private fun UpcomingWidgetMatch.mergeWith(cached: UpcomingWidgetMatch, now: Long): UpcomingWidgetMatch {
-  if (cached.status == "LIVE" && status == "UPCOMING" && (startTimeEpochMillis ?: 0L) <= now) return cached
+  if (cached.status == "LIVE" && status == "UPCOMING" && (startTimeEpochMillis ?: Long.MAX_VALUE) <= now) return cached
   if (status != cached.status) return this
   fun compatible(id: String?, oldId: String?, name: String, oldName: String): Boolean =
     if (id != null && oldId != null) id == oldId else name == "TBD" || oldName == "TBD" || name == oldName

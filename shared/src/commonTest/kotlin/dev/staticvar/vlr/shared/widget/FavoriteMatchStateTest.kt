@@ -77,6 +77,7 @@ class FavoriteMatchStateTest {
     val tbd = EntityMatchFeed(listOf(upcoming("live", null)), false)
     val undated = stored.widgetFeeds(old.favorites, tbd, true, expiry) { error("offline") }
     assertEquals("UPCOMING", undated.candidates?.first()?.status)
+    assertEquals("UPCOMING", undated.schedule.first().status)
     val retry = stored.widgetFeeds(old.favorites, partial, true, expiry) { error("offline") }
     assertEquals(listOf(next), retry.candidates)
     val moved = listOf(upcoming("live", now + hour))
