@@ -275,11 +275,10 @@ struct WidgetRefreshService {
         }
         let matches: [UpcomingMatch]
         if lockScreen {
-            let eligible = candidates.filter { match in
-                validWidgetID(match.id) && (match.status != .upcoming || (match.startTime ?? .distantFuture) > now)
-            }
-            matches = Dictionary(grouping: eligible, by: \.id).values.compactMap { rows -> UpcomingMatch? in
-                guard var best = rows.max(by: { $0.feedPriority < $1.feedPriority }) else { return nil }
+            let groups = Dictionary(grouping: candidates.filter { validWidgetID($0.id) }, by: \.id)
+            matches = groups.values.compactMap { rows -> UpcomingMatch? in
+                let eligible = rows.filter { $0.status != .upcoming || ($0.startTime ?? .distantFuture) > now }
+                guard var best = eligible.max(by: { $0.feedPriority < $1.feedPriority }) else { return nil }
                 if best.status == .completed, best.startTime == nil {
                     best.startTimeEpochMillis = rows.compactMap { row in
                         guard let start = row.startTime, start <= now else { return nil }

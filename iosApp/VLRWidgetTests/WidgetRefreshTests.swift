@@ -459,9 +459,10 @@ final class WidgetRefreshTests: XCTestCase {
                     {"vlr_match_id":"43","status":"live","teams":[{"name":"Alpha","score":1},{"name":"Beta","score":0}]},
                     {"vlr_match_id":"43","status":"live","start_time":"2027-01-15T16:00:00Z","teams":[{"name":"Alpha","score":1},{"name":"Beta","score":0}]}
                 ],"upcoming":[
+                    {"vlr_match_id":"45","status":"upcoming","start_time":"2027-01-15T14:00:00Z","teams":[]},
                     {"vlr_match_id":"44","status":"upcoming","start_time":"2027-01-15T15:00:00Z","teams":[]},
                     {"vlr_match_id":"44","status":"upcoming","start_time":"2027-01-15T17:00:00Z","teams":[]}
-                ],"recent":[{"vlr_match_id":"42","status":"completed","teams":[{"name":"Alpha","score":-1},{"name":"Beta","score":2}]}]}
+                ],"recent":[{"vlr_match_id":"45","status":"completed","teams":[]},{"vlr_match_id":"42","status":"completed","teams":[{"name":"Alpha","score":-1},{"name":"Beta","score":2}]}]}
                 """)
         ])
         let source = snapshot(favorites: .init(matchIds: [], teamIds: [], eventIds: ["77"], playerIds: []))
@@ -469,7 +470,8 @@ final class WidgetRefreshTests: XCTestCase {
         let refreshed = try await WidgetRefreshService(api: recorder.client(), lockScreen: true).refresh(source: source, now: now)
         XCTAssertEqual(refreshed.results.first?.startTime, now.addingTimeInterval(-3600))
         XCTAssertEqual(refreshed.matches.last?.startTime, now.addingTimeInterval(3600))
-        XCTAssertEqual(refreshed.results.map(\.id), ["42"])
+        XCTAssertEqual(refreshed.results.map(\.id), ["42", "45"])
+        XCTAssertEqual(refreshed.results.last?.startTime, now.addingTimeInterval(-7200))
         XCTAssertNil(refreshed.results.first?.score1)
         XCTAssertEqual(refreshed.results.first?.score2, 2)
         XCTAssertEqual(refreshed.matches.map(\.id), ["43", "44"])
