@@ -94,7 +94,9 @@ internal object WidgetSnapshotStore {
     }
     val scheduleTime = cached.scheduleRefreshedAtEpochMillis
     val patchTime = cached.schedulePatchedAtEpochMillis
-    val mergePatches = replacesPartial && useFeed && current.schedulePatchedAtEpochMillis != null &&
+    val partialAfterComplete = stalePartial && !current.partialMatchFeed && fresh(current.matchRefreshedAtEpochMillis)
+    val mergePatches = ((replacesPartial && useFeed) || partialAfterComplete) &&
+      current.schedulePatchedAtEpochMillis != null &&
       cached.scheduleRefreshedAtEpochMillis == current.scheduleRefreshedAtEpochMillis
     val useSchedule = when {
       !sameSchedule -> false
@@ -110,8 +112,9 @@ internal object WidgetSnapshotStore {
       mergePatches && expected != null && patchTime != null -> {
         // Keep removals from either patch and retain partial updates to rows the complete worker did not change.
         val original = expected.matches.associateBy { it.id }
-        val partial = current.matches.associateBy { it.id }
-        cached.matches.mapNotNull { row ->
+        val complete = if (partialAfterComplete) current else cached
+        val partial = (if (partialAfterComplete) cached else current).matches.associateBy { it.id }
+        complete.matches.mapNotNull { row ->
           val existing = partial[row.id] ?: return@mapNotNull null
           if (row == original[row.id]) existing else row
         }

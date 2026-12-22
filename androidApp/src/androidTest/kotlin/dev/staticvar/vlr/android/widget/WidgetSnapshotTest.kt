@@ -443,9 +443,9 @@ class WidgetSnapshotTest {
       suspend fun commit(value: UpcomingMatchesSnapshot) =
         WidgetSnapshotStore.replaceIfUnchanged(context, base, json.encodeToString(value))
       assertEquals(SnapshotReplaceResult.WRITTEN, commit(finished))
-      assertEquals(SnapshotReplaceResult.STALE, commit(partial))
+      assertEquals(SnapshotReplaceResult.WRITTEN, commit(partial))
       val retained = read()
-      assertEquals(finished.matches, retained.matches)
+      assertEquals(listOf(updated), retained.matches)
       assertEquals(finished.matchCandidates, retained.matchCandidates)
       assertEquals(finished.results, retained.results)
       assertFalse(retained.partialMatchFeed)
