@@ -60,8 +60,13 @@ private val feedPriority = compareBy<UpcomingWidgetMatch> { it.status == "COMPLE
 
 internal fun List<UpcomingWidgetMatch>.resolveMatchRows(now: Long): List<UpcomingWidgetMatch> =
   groupBy { it.id }.values.mapNotNull { rows ->
-    val best = rows.filter { it.status != "UPCOMING" || (it.startTimeEpochMillis ?: Long.MAX_VALUE) > now }
-      .maxWithOrNull(feedPriority) ?: return@mapNotNull null
+    val best = rows.filter {
+      when (it.status) {
+        "COMPLETED", "LIVE" -> true
+        "UPCOMING" -> it.startTimeEpochMillis == null || it.startTimeEpochMillis > now
+        else -> false
+      }
+    }.maxWithOrNull(feedPriority) ?: return@mapNotNull null
     if (best.status == "COMPLETED" && best.startTimeEpochMillis == null) {
       best.copy(startTimeEpochMillis = rows.mapNotNull { it.startTimeEpochMillis }.filter { it <= now }.maxOrNull())
     } else {

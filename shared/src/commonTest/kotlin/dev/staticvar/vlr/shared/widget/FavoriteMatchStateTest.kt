@@ -30,7 +30,10 @@ class FavoriteMatchStateTest {
     val finished = result("2", 20)
     val source = snapshot(emptyList())
     val rows = source.upcomingSchedule(source.favorites, null, true) {
-      listOf(old, later, upcoming("2", 20), finished.copy(startTimeEpochMillis = null))
+      listOf(
+        old.copy(status = "UNKNOWN"), old, later,
+        upcoming("2", 20), upcoming("2", Long.MAX_VALUE), finished.copy(startTimeEpochMillis = null),
+      )
     }
     assertEquals(listOf(later), favoriteWidgetMatches(rows, now, false))
     assertEquals(listOf(finished), favoriteWidgetResults(rows, false))
