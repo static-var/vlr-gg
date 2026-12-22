@@ -618,10 +618,10 @@ final class WidgetRefreshTests: XCTestCase {
 
     func testPartialRefreshFallsBackToCacheAtKickoffBeforeRetry() async throws {
         let source = snapshot(favorites: .init(matchIds: [], teamIds: ["88"], eventIds: ["77"], playerIds: []))
-        let recorder = RequestRecorder(responses: [
+        let responses: [String: Response] = [
             "/api/v1/widgets/events/77": .ok(#"{"event_id":"77","name":"Cup","status":"ongoing","upcoming":[{"vlr_match_id":"43","status":"upcoming","start_time":"2027-01-15T16:02:00Z","teams":[]}]}"#),
             "/api/v1/widgets/teams/88": .ok(#"{"team_id":"88","name":"Alpha","recent":[{"status":"completed","side":2,"teams":[{},{}]}]}"#)
-        ])
+        ]
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -630,6 +630,23 @@ final class WidgetRefreshTests: XCTestCase {
         let repository = WidgetSnapshotRepository(sourceURL: url, refreshedURL: folder.appendingPathComponent("cache.json"))
         let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-01-15T16:00:00Z"))
         let cached = source.withRefreshedMatches([liveMatch(score1: 1, score2: 0)], at: now.addingTimeInterval(-3600))
+        let memory = WidgetRefreshCoordinator()
+        let unwritable = WidgetSnapshotRepository(sourceURL: url, refreshedURL: nil)
+        let full = RequestRecorder(responses: [
+            "/api/v1/widgets/teams/88": .ok(#"{"team_id":"88","name":"Alpha","recent":[]}"#),
+            "/api/v1/widgets/events/77": .ok(#"{"event_id":"77","name":"Cup","status":"ongoing","live":[{"vlr_match_id":"42","status":"live","teams":[]}]}"#)
+        ])
+        _ = await memory.refresh(
+            repository: unwritable, service: WidgetRefreshService(api: full.client(), lockScreen: true),
+            now: now.addingTimeInterval(-3600)
+        )
+        let outcome = await memory.refresh(
+            repository: unwritable, service: WidgetRefreshService(api: RequestRecorder(responses: responses).client(), lockScreen: true), now: now
+        )
+        guard case .retry(let fresh, _, let backup) = outcome else { return XCTFail("Expected partial refresh") }
+        XCTAssertEqual(fresh?.matches.map(\.id), ["43"])
+        XCTAssertEqual(backup?.matches.map(\.id), ["42"])
+        let recorder = RequestRecorder(responses: responses)
         var original = cached
         original.matches.insert(liveMatch(score1: 2, score2: 1, id: "43"), at: 0)
         XCTAssertTrue(repository.store(original, for: source))
