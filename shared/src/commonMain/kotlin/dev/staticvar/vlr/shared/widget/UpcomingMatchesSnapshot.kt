@@ -31,6 +31,7 @@ public data class UpcomingMatchesSnapshot(
   val matchRefreshedAtEpochMillis: Long? = null,
   /** Last foreground schedule before Android merged a worker refresh. */
   val foregroundScheduleDigest: String? = null,
+  val scheduleRefreshedAtEpochMillis: Long? = null,
 )
 
 @Serializable

@@ -248,6 +248,48 @@ class WidgetSnapshotTest {
   }
 
   @Test
+  fun upcomingRefreshTracksForegroundChangesIndependentlyOfDisplayedMatches() = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val previous = WidgetSnapshotStore.read(context)
+    val file = context.getFileStreamPath("upcoming_matches_widget.json")
+    val now = System.currentTimeMillis()
+    val row = UpcomingWidgetMatch("201", "Cup", "A", "B", status = "LIVE")
+    val first = UpcomingMatchesSnapshot(
+      savedAtEpochMillis = now - 2000,
+      clientId = "schedule-test",
+      hasFavorites = true,
+      favorites = WidgetFavorites(teamIds = listOf("11")),
+      matches = listOf(row),
+      theme = WidgetTheme(0, 1, 2, 3, 4, 5, false),
+    )
+    val second = first.copy(savedAtEpochMillis = now - 1000, matches = listOf(row.copy(id = "202")))
+    fun stored() = requireNotNull(WidgetSnapshotStore.read(context))
+    fun read() = json.decodeFromString<UpcomingMatchesSnapshot>(stored())
+    suspend fun write(value: UpcomingMatchesSnapshot) = WidgetSnapshotStore.writeIfChanged(context, json.encodeToString(value))
+    try {
+      write(first)
+      assertEquals(SnapshotReplaceResult.WRITTEN, WidgetSnapshotStore.replaceIfUnchanged(context, stored(), json.encodeToString(second)))
+      write(first.copy(theme = first.theme.copy(monospace = true)))
+      assertEquals(second.matches, read().matches)
+      assertTrue(read().theme.monospace)
+      assertNull(read().matchCandidates)
+      val before = stored()
+      write(second)
+      val third = second.copy(
+        savedAtEpochMillis = now,
+        matches = listOf(row.copy(id = "203")),
+        matchCandidates = emptyList(),
+        matchRefreshedAtEpochMillis = now,
+      )
+      assertEquals(SnapshotReplaceResult.WRITTEN, WidgetSnapshotStore.replaceIfUnchanged(context, before, json.encodeToString(third)))
+      assertEquals(second.matches, read().matches)
+      assertEquals(third.matchCandidates, read().matchCandidates)
+    } finally {
+      if (previous == null) file.delete() else file.writeText(previous)
+    }
+  }
+
+  @Test
   fun snapshotRevisionChangesOnlyWhenContentIsWritten() = runBlocking {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     val previous = WidgetSnapshotStore.read(context)

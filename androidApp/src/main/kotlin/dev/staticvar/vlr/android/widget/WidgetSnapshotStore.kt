@@ -35,7 +35,7 @@ internal object WidgetSnapshotStore {
         synchronized(writeLock) {
           val atomicFile = AtomicFile(context.getFileStreamPath(FILE_NAME))
           val existing = atomicFile.readBytesOrNull()
-          val merged = existing?.let { preserveMatchFeed(json, it.toString(Charsets.UTF_8)) } ?: json
+          val merged = existing?.let { mergeSnapshot(json, it.toString(Charsets.UTF_8)) } ?: json
           val bytes = merged.toByteArray(Charsets.UTF_8)
           if (existing?.contentEquals(bytes) == true) {
             return@synchronized false
@@ -56,30 +56,41 @@ internal object WidgetSnapshotStore {
 
   private fun recordForegroundSchedule(expectedJson: String, replacementJson: String): String {
     val updated = parseUpcomingMatchesSnapshot(replacementJson, codec) ?: return replacementJson
-    if (updated.matchCandidates == null) return replacementJson
     val previous = parseUpcomingMatchesSnapshot(expectedJson, codec) ?: return replacementJson
     val digest = previous.foregroundScheduleDigest ?: previous.scheduleDigest()
-    return codec.encodeToString(updated.copy(foregroundScheduleDigest = digest))
+    return codec.encodeToString(updated.copy(foregroundScheduleDigest = digest, scheduleRefreshedAtEpochMillis = updated.savedAtEpochMillis))
   }
 
-  private fun preserveMatchFeed(schedule: String, feed: String, expectedJson: String? = null): String? {
+  private fun mergeSnapshot(schedule: String, feed: String, expectedJson: String? = null): String? {
     val cached = parseUpcomingMatchesSnapshot(feed, codec) ?: return null
-    val refreshed = cached.matchRefreshedAtEpochMillis ?: return null
-    if (cached.matchCandidates == null || System.currentTimeMillis() - refreshed !in 0L until 30 * 60 * 1000L) return null
     val current = parseUpcomingMatchesSnapshot(schedule, codec) ?: return null
     if (!current.hasFavorites || current.clientId != cached.clientId || current.favorites != cached.favorites ||
-      current.spoilersHidden != cached.spoilersHidden || (current.matchRefreshedAtEpochMillis ?: 0) >= refreshed
+      current.spoilersHidden != cached.spoilersHidden
     ) return null
-    val expected = expectedJson?.let { parseUpcomingMatchesSnapshot(it, codec) }
-    val foreground = if (expectedJson == null) current.scheduleDigest() else current.foregroundScheduleDigest ?: current.scheduleDigest()
-    val unchanged = if (expectedJson == null) cached.foregroundScheduleDigest == foreground else expected?.matches == current.matches
+    val now = System.currentTimeMillis()
+    fun fresh(time: Long?): Boolean = time != null && now - time in 0L until 30 * 60 * 1000L
+    val useFeed = cached.matchCandidates != null && fresh(cached.matchRefreshedAtEpochMillis) &&
+      (cached.matchRefreshedAtEpochMillis ?: 0) > (current.matchRefreshedAtEpochMillis ?: 0)
+    val workerWrite = expectedJson != null
+    val foreground = if (workerWrite) current.foregroundScheduleDigest ?: current.scheduleDigest() else current.scheduleDigest()
+    val base = if (expectedJson != null) {
+      val expected = parseUpcomingMatchesSnapshot(expectedJson, codec) ?: return null
+      expected.foregroundScheduleDigest ?: expected.scheduleDigest()
+    } else {
+      cached.foregroundScheduleDigest
+    }
+    val scheduleTime = if (workerWrite) cached.savedAtEpochMillis else cached.scheduleRefreshedAtEpochMillis
+    val useSchedule = base == foreground && fresh(scheduleTime) &&
+      (scheduleTime ?: 0) > (current.scheduleRefreshedAtEpochMillis ?: 0)
+    if (!useSchedule && !useFeed) return null
     return codec.encodeToString(
       current.copy(
-        matches = if (unchanged) cached.matches else current.matches,
+        matches = if (useSchedule) cached.matches else current.matches,
         foregroundScheduleDigest = foreground,
-        matchCandidates = cached.matchCandidates,
-        results = cached.results,
-        matchRefreshedAtEpochMillis = refreshed,
+        scheduleRefreshedAtEpochMillis = if (useSchedule) scheduleTime else current.scheduleRefreshedAtEpochMillis,
+        matchCandidates = if (useFeed) cached.matchCandidates else current.matchCandidates,
+        results = if (useFeed) cached.results else current.results,
+        matchRefreshedAtEpochMillis = if (useFeed) cached.matchRefreshedAtEpochMillis else current.matchRefreshedAtEpochMillis,
       ),
     )
   }
@@ -96,7 +107,7 @@ internal object WidgetSnapshotStore {
         val updated = if (current == expectedJson) {
           recordForegroundSchedule(expectedJson, replacementJson)
         } else {
-          current?.let { preserveMatchFeed(it, replacementJson, expectedJson) } ?: return@synchronized SnapshotReplaceResult.STALE
+          current?.let { mergeSnapshot(it, replacementJson, expectedJson) } ?: return@synchronized SnapshotReplaceResult.STALE
         }
         when {
           current == updated -> SnapshotReplaceResult.UNCHANGED
