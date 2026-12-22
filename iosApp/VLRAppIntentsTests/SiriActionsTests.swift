@@ -82,7 +82,7 @@ final class SiriActionsTests: XCTestCase {
         refreshed.results = try JSONDecoder().decode(VLR.UpcomingMatchesSnapshot.self, from:
             Data(String(decoding: data, as: UTF8.self).replacingOccurrences(of: "41", with: "99").utf8)
         ).results
-        let envelope = RefreshedSnapshotEnvelope(partial: refreshed, sourceSignature: source.sourceSignature, snapshot: refreshed)
+        let envelope = RefreshedSnapshotEnvelope(completedIDs: ["99"], partial: refreshed, sourceSignature: source.sourceSignature, snapshot: refreshed)
         try JSONEncoder().encode(envelope).write(to: caches[1])
         try await WidgetSnapshotStore.setSpoilersHidden(true, matchesJSON: matchesJSON, snapshotURL: url)
         let hidden = try JSONDecoder().decode(VLR.UpcomingMatchesSnapshot.self, from: Data(contentsOf: url))
@@ -111,6 +111,11 @@ final class SiriActionsTests: XCTestCase {
         XCTAssertEqual(visible.matches.first?.score1, 13)
         XCTAssertEqual(visible.matches.first?.score2, 7)
         XCTAssertEqual(visible.savedAtEpochMillis, 123)
+        let restored = try JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: Data(contentsOf: caches[1]))
+        XCTAssertEqual(restored.sourceSignature, visible.sourceSignature)
+        XCTAssertEqual(restored.completedIDs, ["99"])
+        XCTAssertEqual(restored.partial?.results.first?.id, "99")
+        XCTAssertNil(restored.partial?.results.first?.score1)
         try await WidgetSnapshotStore.setSpoilersHidden(true, matchesJSON: matchesJSON, snapshotURL: url)
         let again = try JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: Data(contentsOf: caches[1]))
         XCTAssertEqual(again.snapshot.results.first?.id, "99")

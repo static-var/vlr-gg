@@ -19,9 +19,9 @@ enum WidgetSnapshotStore {
                         updated.spoilersHidden = enabled
                         updated.matches = enabled ? matches.map { $0.withoutScores() } : matches
                         if enabled { updated.results = snapshot.results.map { $0.withoutScores() } }
-                        try write(JSONEncoder().encode(updated), to: url, configuration: updated)
+                        try write(JSONEncoder().encode(updated), to: url, configuration: updated, spoilerToggle: true)
                     } else if enabled, let snapshotURL {
-                        clearRefreshCaches(for: snapshotURL)
+                        updateRefreshCaches(for: snapshotURL)
                     }
                     reloadHomeWidgets()
                     continuation.resume()
@@ -32,16 +32,16 @@ enum WidgetSnapshotStore {
         }
     }
 
-    private static func write(_ data: Data, to source: URL, configuration: UpcomingMatchesSnapshot) throws {
+    private static func write(_ data: Data, to source: URL, configuration: UpcomingMatchesSnapshot, spoilerToggle: Bool = false) throws {
         var failure: NSError?
         var result: Result<Void, Error>?
         NSFileCoordinator().coordinate(writingItemAt: source, options: .forReplacing, error: &failure) { url in
             result = Result {
-                let previous = configuration.spoilersHidden ? (try? Data(contentsOf: url)) : nil
+                let previous = (configuration.spoilersHidden || spoilerToggle) ? (try? Data(contentsOf: url)) : nil
                 try data.write(to: url, options: .atomic)
-                if configuration.spoilersHidden {
+                if configuration.spoilersHidden || spoilerToggle {
                     let old = previous.flatMap { try? JSONDecoder().decode(UpcomingMatchesSnapshot.self, from: $0) }
-                    clearRefreshCaches(for: url, previous: old, hidden: configuration)
+                    updateRefreshCaches(for: url, previous: old, configuration: configuration)
                 }
             }
         }
@@ -49,28 +49,28 @@ enum WidgetSnapshotStore {
         try result?.get()
     }
 
-    private static func clearRefreshCaches(
-        for source: URL, previous: UpcomingMatchesSnapshot? = nil, hidden: UpcomingMatchesSnapshot? = nil
+    private static func updateRefreshCaches(
+        for source: URL, previous: UpcomingMatchesSnapshot? = nil, configuration: UpcomingMatchesSnapshot? = nil
     ) {
         for name in [VLRWidgetContract.refreshedSnapshotFilename, VLRWidgetContract.lockScreenRefreshFilename] {
             let url = source.deletingLastPathComponent().appendingPathComponent(name)
-            if let previous, let hidden, previous.clientId == hidden.clientId,
-               previous.favorites == hidden.favorites, hidden.hasFavorites,
+            if let previous, let configuration, previous.clientId == configuration.clientId,
+               previous.favorites == configuration.favorites, configuration.hasFavorites,
                let data = try? Data(contentsOf: url),
                let cache = try? JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: data),
-               cache.sourceSignature == previous.sourceSignature || cache.sourceSignature == hidden.sourceSignature,
-               cache.snapshot.savedAtEpochMillis >= hidden.savedAtEpochMillis {
-                let redacted = RefreshedSnapshotEnvelope(
+               cache.sourceSignature == previous.sourceSignature || cache.sourceSignature == configuration.sourceSignature,
+               cache.snapshot.savedAtEpochMillis >= configuration.savedAtEpochMillis {
+                let updated = RefreshedSnapshotEnvelope(
                     completedIDs: cache.completedIDs,
-                    partial: cache.partial?.usingConfiguration(from: hidden),
-                    sourceSignature: hidden.sourceSignature,
-                    snapshot: cache.snapshot.usingConfiguration(from: hidden)
+                    partial: cache.partial?.usingConfiguration(from: configuration),
+                    sourceSignature: configuration.sourceSignature,
+                    snapshot: cache.snapshot.usingConfiguration(from: configuration)
                 )
                 do {
-                    try JSONEncoder().encode(redacted).write(to: url, options: .atomic)
+                    try JSONEncoder().encode(updated).write(to: url, options: .atomic)
                     continue
                 } catch {
-                    logger.error("Could not redact widget cache. Removing it.")
+                    logger.error("Could not update widget cache. Removing it.")
                 }
             }
             do {
