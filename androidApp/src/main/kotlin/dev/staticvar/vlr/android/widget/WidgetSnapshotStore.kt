@@ -49,7 +49,7 @@ internal object WidgetSnapshotStore {
       }
     }
 
-  private fun preserveMatchFeed(schedule: String, feed: String): String? {
+  private fun preserveMatchFeed(schedule: String, feed: String, expectedJson: String? = null): String? {
     val cached = parseUpcomingMatchesSnapshot(feed, codec) ?: return null
     val refreshed = cached.matchRefreshedAtEpochMillis ?: return null
     if (cached.matchCandidates == null || System.currentTimeMillis() - refreshed !in 0L until 30 * 60 * 1000L) return null
@@ -57,8 +57,10 @@ internal object WidgetSnapshotStore {
     if (!current.hasFavorites || current.clientId != cached.clientId || current.favorites != cached.favorites ||
       current.spoilersHidden != cached.spoilersHidden || (current.matchRefreshedAtEpochMillis ?: 0) >= refreshed
     ) return null
+    val expected = expectedJson?.let { parseUpcomingMatchesSnapshot(it, codec) }
     return codec.encodeToString(
       current.copy(
+        matches = if (expected?.matches == current.matches) cached.matches else current.matches,
         matchCandidates = cached.matchCandidates,
         results = cached.results,
         matchRefreshedAtEpochMillis = refreshed,
@@ -78,7 +80,7 @@ internal object WidgetSnapshotStore {
         val updated = if (current == expectedJson) {
           replacementJson
         } else {
-          current?.let { preserveMatchFeed(it, replacementJson) } ?: return@synchronized SnapshotReplaceResult.STALE
+          current?.let { preserveMatchFeed(it, replacementJson, expectedJson) } ?: return@synchronized SnapshotReplaceResult.STALE
         }
         when {
           current == updated -> SnapshotReplaceResult.UNCHANGED

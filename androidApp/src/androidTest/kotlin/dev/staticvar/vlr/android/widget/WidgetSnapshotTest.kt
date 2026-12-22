@@ -195,6 +195,7 @@ class WidgetSnapshotTest {
     )
     val live = UpcomingWidgetMatch("101", "Cup", "A", "B", status = "LIVE", score1 = 1)
     val worker = source.copy(
+      matches = listOf(live),
       matchCandidates = listOf(live),
       matchRefreshedAtEpochMillis = now,
       results = listOf(live.copy(id = "99", status = "COMPLETED")),
@@ -219,6 +220,16 @@ class WidgetSnapshotTest {
       write(worker.copy(matchRefreshedAtEpochMillis = now - 3600000))
       write(source)
       assertNull(read().matchCandidates)
+
+      val metadata = source.copy(theme = source.theme.copy(monospace = true), savedAtEpochMillis = now + 1)
+      write(metadata)
+      val revision = WidgetSnapshotStore.revisions.value
+      assertEquals(SnapshotReplaceResult.WRITTEN, WidgetSnapshotStore.replaceIfUnchanged(context, before, json.encodeToString(worker)))
+      assertEquals(revision + 1, WidgetSnapshotStore.revisions.value)
+      assertEquals(worker.matches, read().matches)
+      assertEquals(worker.matchCandidates, read().matchCandidates)
+      assertEquals(metadata.theme, read().theme)
+      assertEquals(metadata.savedAtEpochMillis, read().savedAtEpochMillis)
     } finally {
       if (previous == null) file.delete() else file.writeText(previous)
     }
