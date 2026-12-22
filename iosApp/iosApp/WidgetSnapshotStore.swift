@@ -62,18 +62,15 @@ enum WidgetSnapshotStore {
                     (cache.partial != nil || cache.completedIDs?.isEmpty == false)) {
                 var fallback = cache.snapshot.usingConfiguration(from: configuration)
                 let replaced = fallback.savedAtEpochMillis < configuration.savedAtEpochMillis
-                var completedIDs = cache.completedIDs
-                if replaced {
-                    fallback = configuration
-                    let finals = (cache.completedIDs ?? []).union(configuration.results.map(\.id))
-                    completedIDs = finals
-                    fallback.retainFinals(from: cache.snapshot, ids: finals)
+                let finals = (cache.completedIDs ?? []).union(configuration.results.map(\.id))
+                if replaced { fallback = configuration }
+                if name == VLRWidgetContract.lockScreenRefreshFilename {
+                    fallback.retainFinals(from: replaced ? cache.snapshot : configuration, ids: finals)
                 }
                 let restore = !configuration.spoilersHidden && (replaced || previous.spoilersHidden || cache.needsRefresh == true)
                 var partial = cache.partial?.usingConfiguration(from: configuration)
+                partial?.retainFinals(from: fallback, ids: finals)
                 if replaced, var retained = partial {
-                    let confirmed = Set(fallback.results.map(\.id))
-                    retained.retainFinals(from: fallback, ids: confirmed)
                     for row in fallback.matches {
                         if let index = retained.matches.firstIndex(where: { $0.id == row.id }) {
                             if retained.matches[index].status != .live {
@@ -106,7 +103,7 @@ enum WidgetSnapshotStore {
                 }
                 let updated = RefreshedSnapshotEnvelope(
                     needsRefresh: replaced || restore || cache.needsRefresh == true,
-                    completedIDs: completedIDs,
+                    completedIDs: name == VLRWidgetContract.lockScreenRefreshFilename ? finals : cache.completedIDs,
                     partial: partial,
                     sourceSignature: configuration.sourceSignature,
                     snapshot: fallback

@@ -113,7 +113,7 @@ final class SiriActionsTests: XCTestCase {
         XCTAssertEqual(visible.savedAtEpochMillis, 123)
         let restored = try JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: Data(contentsOf: caches[1]))
         XCTAssertEqual(restored.sourceSignature, visible.sourceSignature)
-        XCTAssertEqual(restored.completedIDs, ["99"])
+        XCTAssertEqual(restored.completedIDs, ["99", "41"])
         XCTAssertEqual(restored.needsRefresh, true)
         XCTAssertEqual(restored.snapshot.matches.first?.score1, 13)
         XCTAssertEqual(restored.partial?.matches.first?.score2, 7)
@@ -198,6 +198,28 @@ final class SiriActionsTests: XCTestCase {
         let replay = try JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: Data(contentsOf: caches[1]))
         XCTAssertTrue(replay.completedIDs?.contains("42") == true)
         XCTAssertFalse(try XCTUnwrap(replay.partial).matches.contains { $0.id == "42" })
+
+        var crowded = partial
+        crowded.savedAtEpochMillis = 1200
+        crowded.results = try (1...5).map { index in
+            let json = String(decoding: data, as: UTF8.self)
+                .replacingOccurrences(of: "41", with: "9\(index)")
+            var result = try XCTUnwrap(JSONDecoder().decode(VLR.UpcomingMatchesSnapshot.self, from: Data(json.utf8)).results.first)
+            result.startTimeEpochMillis = 100
+            return result
+        }
+        try data.write(to: url)
+        let newerCache = RefreshedSnapshotEnvelope(
+            completedIDs: Set(crowded.results.map(\.id)), partial: partial,
+            sourceSignature: source.sourceSignature, snapshot: crowded
+        )
+        try JSONEncoder().encode(newerCache).write(to: caches[1])
+        try WidgetSnapshotStore.write(JSONEncoder().encode(stale), to: url, configuration: stale)
+        let capped = try JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: Data(contentsOf: caches[1]))
+        XCTAssertEqual(capped.snapshot.results.count, 5)
+        XCTAssertFalse(capped.snapshot.results.contains { $0.id == "42" })
+        XCTAssertTrue(capped.completedIDs?.contains("42") == true)
+        XCTAssertFalse(try XCTUnwrap(capped.partial).matches.contains { $0.id == "42" })
 
         var sparse = liveCache
         sparse.partial?.matches = source.matches.map { $0.withoutScores() }
