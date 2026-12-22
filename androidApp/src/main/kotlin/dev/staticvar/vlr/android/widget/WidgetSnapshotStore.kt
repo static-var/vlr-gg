@@ -7,6 +7,7 @@ package dev.staticvar.vlr.android.widget
 import android.content.Context
 import android.util.AtomicFile
 import android.util.Log
+import dev.staticvar.vlr.shared.widget.UpcomingMatchesSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,6 +17,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.security.MessageDigest
 
 internal object WidgetSnapshotStore {
   private const val LOG_TAG = "UpcomingWidget"
@@ -49,6 +51,17 @@ internal object WidgetSnapshotStore {
       }
     }
 
+  private fun UpcomingMatchesSnapshot.scheduleDigest(): String =
+    MessageDigest.getInstance("SHA-256").digest(codec.encodeToString(matches).encodeToByteArray()).toHexString()
+
+  private fun recordForegroundSchedule(expectedJson: String, replacementJson: String): String {
+    val updated = parseUpcomingMatchesSnapshot(replacementJson, codec) ?: return replacementJson
+    if (updated.matchCandidates == null) return replacementJson
+    val previous = parseUpcomingMatchesSnapshot(expectedJson, codec) ?: return replacementJson
+    val digest = previous.foregroundScheduleDigest ?: previous.scheduleDigest()
+    return codec.encodeToString(updated.copy(foregroundScheduleDigest = digest))
+  }
+
   private fun preserveMatchFeed(schedule: String, feed: String, expectedJson: String? = null): String? {
     val cached = parseUpcomingMatchesSnapshot(feed, codec) ?: return null
     val refreshed = cached.matchRefreshedAtEpochMillis ?: return null
@@ -58,9 +71,12 @@ internal object WidgetSnapshotStore {
       current.spoilersHidden != cached.spoilersHidden || (current.matchRefreshedAtEpochMillis ?: 0) >= refreshed
     ) return null
     val expected = expectedJson?.let { parseUpcomingMatchesSnapshot(it, codec) }
+    val foreground = if (expectedJson == null) current.scheduleDigest() else current.foregroundScheduleDigest ?: current.scheduleDigest()
+    val unchanged = if (expectedJson == null) cached.foregroundScheduleDigest == foreground else expected?.matches == current.matches
     return codec.encodeToString(
       current.copy(
-        matches = if (expected?.matches == current.matches) cached.matches else current.matches,
+        matches = if (unchanged) cached.matches else current.matches,
+        foregroundScheduleDigest = foreground,
         matchCandidates = cached.matchCandidates,
         results = cached.results,
         matchRefreshedAtEpochMillis = refreshed,
@@ -78,7 +94,7 @@ internal object WidgetSnapshotStore {
         val atomicFile = AtomicFile(context.getFileStreamPath(FILE_NAME))
         val current = atomicFile.readBytesOrNull()?.toString(Charsets.UTF_8)
         val updated = if (current == expectedJson) {
-          replacementJson
+          recordForegroundSchedule(expectedJson, replacementJson)
         } else {
           current?.let { preserveMatchFeed(it, replacementJson, expectedJson) } ?: return@synchronized SnapshotReplaceResult.STALE
         }

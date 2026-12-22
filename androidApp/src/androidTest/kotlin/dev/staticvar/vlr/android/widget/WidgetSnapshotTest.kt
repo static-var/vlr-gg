@@ -230,6 +230,18 @@ class WidgetSnapshotTest {
       assertEquals(worker.matchCandidates, read().matchCandidates)
       assertEquals(metadata.theme, read().theme)
       assertEquals(metadata.savedAtEpochMillis, read().savedAtEpochMillis)
+
+      write(source.copy(spoilersHidden = true))
+      val initial = source.copy(matches = listOf(live))
+      write(initial)
+      val finished = worker.copy(matches = emptyList(), matchCandidates = emptyList())
+      val base = requireNotNull(WidgetSnapshotStore.read(context))
+      assertEquals(SnapshotReplaceResult.WRITTEN, WidgetSnapshotStore.replaceIfUnchanged(context, base, json.encodeToString(finished)))
+      write(initial.copy(theme = metadata.theme))
+      assertTrue(read().matches.isEmpty())
+      assertEquals(metadata.theme, read().theme)
+      write(foreground)
+      assertEquals(foreground.matches, read().matches)
     } finally {
       if (previous == null) file.delete() else file.writeText(previous)
     }
