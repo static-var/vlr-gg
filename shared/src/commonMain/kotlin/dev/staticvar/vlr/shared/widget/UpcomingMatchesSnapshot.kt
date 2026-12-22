@@ -111,7 +111,7 @@ public data class WidgetTheme(
   val monospace: Boolean,
 )
 
-internal fun favoriteWidgetMatches(
+public fun favoriteWidgetMatches(
   matches: List<UpcomingWidgetMatch>,
   nowEpochMillis: Long,
   spoilersHidden: Boolean,

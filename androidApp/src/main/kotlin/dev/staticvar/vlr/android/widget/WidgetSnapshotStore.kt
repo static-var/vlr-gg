@@ -8,6 +8,7 @@ import android.content.Context
 import android.util.AtomicFile
 import android.util.Log
 import dev.staticvar.vlr.shared.widget.UpcomingMatchesSnapshot
+import dev.staticvar.vlr.shared.widget.favoriteWidgetMatches
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -127,10 +128,11 @@ internal object WidgetSnapshotStore {
         val original = expected.matches.associateBy { it.id }
         val complete = if (partialAfterComplete) current else cached
         val partial = (if (partialAfterComplete) cached else current).matches.associateBy { it.id }
-        complete.matches.mapNotNull { row ->
+        val merged = complete.matches.mapNotNull { row ->
           val existing = partial[row.id] ?: return@mapNotNull null
           if (row == original[row.id]) existing else row
         }
+        favoriteWidgetMatches(merged, now, current.spoilersHidden)
       }
       else -> cached.matches
     }

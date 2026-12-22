@@ -410,27 +410,28 @@ class WidgetSnapshotTest {
     val file = context.getFileStreamPath("upcoming_matches_widget.json")
     val now = System.currentTimeMillis()
     val live = UpcomingWidgetMatch("501", "Cup", "A", "B", status = "LIVE")
-    val second = live.copy(id = "502")
+    val later = live.copy(id = "504", status = "UPCOMING", startTimeEpochMillis = now + 60000)
+    val second = later.copy(id = "502", startTimeEpochMillis = now + 120000)
     val third = live.copy(id = "503")
-    val updated = second.copy(score1 = 1, score2 = 0)
+    val updated = second.copy(status = "LIVE", score1 = 1, score2 = 0)
     val source = UpcomingMatchesSnapshot(
       savedAtEpochMillis = now - 3000,
       clientId = "partial-test",
       hasFavorites = true,
       favorites = WidgetFavorites(teamIds = listOf("11", "12")),
-      matches = listOf(live, second, third),
+      matches = listOf(live, third, later, second),
       theme = WidgetTheme(0, 1, 2, 3, 4, 5, false),
     )
     val initial = source.copy(matchCandidates = listOf(live), matchRefreshedAtEpochMillis = now - 2000)
     val finished = initial.copy(
-      matches = listOf(second, third),
+      matches = listOf(third, later, second),
       schedulePatchedAtEpochMillis = now - 1000,
       matchCandidates = emptyList(),
       results = listOf(live.copy(status = "COMPLETED")),
       matchRefreshedAtEpochMillis = now - 1000,
     )
     val partial = initial.copy(
-      matches = listOf(live, updated),
+      matches = listOf(live, updated, later),
       schedulePatchedAtEpochMillis = now,
       partialMatchFeed = true,
       carriedLiveSince = mapOf(live.id to now - 2000),
@@ -445,7 +446,7 @@ class WidgetSnapshotTest {
       assertEquals(SnapshotReplaceResult.WRITTEN, commit(finished))
       assertEquals(SnapshotReplaceResult.WRITTEN, commit(partial))
       val retained = read()
-      assertEquals(listOf(updated), retained.matches)
+      assertEquals(listOf(updated, later), retained.matches)
       assertEquals(finished.matchCandidates, retained.matchCandidates)
       assertEquals(finished.results, retained.results)
       assertFalse(retained.partialMatchFeed)
@@ -463,7 +464,7 @@ class WidgetSnapshotTest {
       assertEquals(partial.matchCandidates, merged.matchCandidates)
       assertEquals(SnapshotReplaceResult.WRITTEN, commit(finished))
       val complete = read()
-      assertEquals(listOf(updated), complete.matches)
+      assertEquals(listOf(updated, later), complete.matches)
       assertEquals(finished.matchCandidates, complete.matchCandidates)
       assertEquals(finished.results, complete.results)
       assertFalse(complete.partialMatchFeed)
