@@ -13,6 +13,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import dev.staticvar.vlr.android.widget.FavoriteMatchWidgets
 import dev.staticvar.vlr.android.widget.WidgetSnapshotStore
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
 internal class FavoriteMatchExpiryWorker(
@@ -21,8 +23,11 @@ internal class FavoriteMatchExpiryWorker(
 ) : CoroutineWorker(appContext, workerParameters) {
   override suspend fun doWork(): Result {
     if (FavoriteMatchWidgets.hasMatch(applicationContext)) {
-      FavoriteMatchWidget().updateAll(applicationContext)
-      WidgetSnapshotStore.invalidateDisplay()
+      // The first widget may replace this work while the remaining instances still need a redraw.
+      withContext(NonCancellable) {
+        WidgetSnapshotStore.invalidateDisplay()
+        FavoriteMatchWidget().updateAll(applicationContext)
+      }
     }
     return Result.success()
   }
