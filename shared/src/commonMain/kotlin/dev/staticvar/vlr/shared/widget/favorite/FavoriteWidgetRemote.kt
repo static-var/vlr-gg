@@ -13,15 +13,24 @@ import kotlinx.serialization.json.Json
 import kotlin.time.Instant
 
 internal class FavoriteWidgetRemote(private val client: HttpClient, private val json: Json) {
-  suspend fun team(key: WidgetKey): TeamContent {
-    require(widgetId.matches(key.entityId))
-    val response = client.get(ApiPaths.teamWidget(key.entityId))
-    return json.decodeFromString<TeamWidgetResponse>(response.bodyAsText()).content(key.entityId)
+  suspend fun team(key: WidgetKey): TeamContent = teamResponse(key.entityId).content(key.entityId)
+
+  suspend fun event(key: WidgetKey, favorites: Set<String>, now: Instant, zone: TimeZone): EventData =
+    eventResponse(key.entityId).content(key.entityId, favorites, now, zone)
+
+  suspend fun teamResponse(id: String): TeamWidgetResponse {
+    require(widgetId.matches(id))
+    val response = client.get(ApiPaths.teamWidget(id))
+    return json.decodeFromString<TeamWidgetResponse>(response.bodyAsText()).also {
+      require(it.teamId == id && meaningfulText(it.name) != null)
+    }
   }
 
-  suspend fun event(key: WidgetKey, favorites: Set<String>, now: Instant, zone: TimeZone): EventData {
-    require(widgetId.matches(key.entityId))
-    val response = client.get(ApiPaths.eventWidget(key.entityId))
-    return json.decodeFromString<EventWidgetResponse>(response.bodyAsText()).content(key.entityId, favorites, now, zone)
+  suspend fun eventResponse(id: String): EventWidgetResponse {
+    require(widgetId.matches(id))
+    val response = client.get(ApiPaths.eventWidget(id))
+    return json.decodeFromString<EventWidgetResponse>(response.bodyAsText()).also {
+      require(it.eventId == id && meaningfulText(it.name) != null)
+    }
   }
 }

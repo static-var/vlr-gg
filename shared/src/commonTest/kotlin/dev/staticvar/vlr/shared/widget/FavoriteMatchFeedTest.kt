@@ -1,0 +1,60 @@
+/*
+ * Copyright (c) 2022-2026 Shreyansh Lodha
+ * SPDX-License-Identifier: MIT
+ */
+package dev.staticvar.vlr.shared.widget
+
+import dev.staticvar.vlr.shared.widget.favorite.FavoriteWidgetRemote
+import dev.staticvar.vlr.shared.widget.favorite.WidgetTestResponse
+import dev.staticvar.vlr.shared.widget.favorite.widgetTestClient
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class FavoriteMatchFeedTest {
+  private val paths = mutableListOf<String>()
+  private val client = widgetTestClient { path, auth, _ ->
+    assertEquals("test-token", auth)
+    paths += path
+    val sides = """[{"name":"A","score":1,"img":"https://example.org/a"},{"name":"B","vlr_team_id":"2","score":0}]"""
+    val row = """"vlr_match_id":"123","teams":$sides,"best_of":3"""
+    WidgetTestResponse(
+      when (path) {
+        "/api/v1/widgets/teams/2" -> """{"team_id":"2","name":"B","live":{$row,"status":"ongoing","side":1}}"""
+        "/api/v1/widgets/events/3" -> """{"event_id":"3","name":"Cup","status":"ongoing","upcoming":[
+          {$row,"status":"upcoming"},{"id":"42","teams":[],"status":"upcoming"},
+          {"vlr_match_id":"456","teams":[],"status":"upcoming","start_time":"2027-01-01T10:00:00Z"}]}"""
+        else -> """{"team_id":"12","name":"Wrong team"}"""
+      },
+    )
+  }
+  private val remote = FavoriteWidgetRemote(client, Json { ignoreUnknownKeys = true })
+
+  @Test
+  fun liveTeamMatchOverridesDuplicateEventFixtureAndRetainsSideOrder() = runTest {
+    val matches = requireNotNull(remote.matchFeed(WidgetFavorites(teamIds = listOf("2", "2"), eventIds = listOf("3"))))
+    assertEquals(listOf("/api/v1/widgets/events/3", "/api/v1/widgets/teams/2"), paths.sorted())
+    assertEquals(listOf("123", "456"), matches.map { it.id })
+    val live = matches.first()
+    assertEquals("LIVE", live.status)
+    assertEquals("BO3", live.format)
+    assertEquals("https://example.org/a", live.team1Logo)
+    assertEquals("2", live.team2Id)
+    assertEquals(1, live.score1)
+    assertEquals(null, favoriteWidgetMatches(matches, 0, true).first().score1)
+    assertEquals("Cup", matches.last().event)
+  }
+
+  @Test
+  fun useCombinedFeedForUnsupportedSelectionsAndWrongResponses() = runTest {
+    assertNull(remote.matchFeed(WidgetFavorites(playerIds = listOf("1"), teamIds = listOf("2"))))
+    assertNull(remote.matchFeed(WidgetFavorites(matchIds = listOf("1"))))
+    assertNull(remote.matchFeed(WidgetFavorites(teamIds = List(5) { (it + 1).toString() })))
+    assertNull(remote.matchFeed(WidgetFavorites(eventIds = listOf("bad"))))
+    assertEquals(emptyList(), paths)
+    assertNull(remote.matchFeed(WidgetFavorites(teamIds = listOf("11"))))
+    assertEquals(listOf("/api/v1/widgets/teams/11"), paths)
+  }
+}

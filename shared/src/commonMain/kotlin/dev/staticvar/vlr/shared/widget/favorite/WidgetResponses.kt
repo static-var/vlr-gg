@@ -123,7 +123,7 @@ internal data class TeamWidgetResponse(
     return TeamContent(header, if (state is TeamState.Live) form + FormMark.Live else form, history, state)
   }
 
-  private fun WidgetMatchResponse.validSide(): Int? = side?.takeIf {
+  fun WidgetMatchResponse.validSide(): Int? = side?.takeIf {
     teams.size == 2 && it in 0..1 && (teams[it].id == null || teams[it].id == teamId)
   }
 
