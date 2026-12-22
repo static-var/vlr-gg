@@ -537,9 +537,30 @@ final class WidgetRefreshTests: XCTestCase {
             "/api/v1/widgets/events/77": .ok(#"{"event_id":"77","name":"Cup","status":"ongoing","live":[{"vlr_match_id":"43","status":"live","teams":[]}]}"#),
             "/api/v1/widgets/teams/88": .ok(#"{"team_id":"88","name":"Alpha","recent":[{"status":"completed","side":2,"teams":[{},{}]}]}"#)
         ])
-        let updated = try await WidgetRefreshService(api: recorder.client(), lockScreen: true).refresh(source: source)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("source.json")
+        try JSONEncoder().encode(source).write(to: url)
+        let repository = WidgetSnapshotRepository(sourceURL: url, refreshedURL: folder.appendingPathComponent("cache.json"))
+        let now = Date.now
+        let cached = source.withRefreshedMatches([liveMatch(score1: 1, score2: 0)], at: now.addingTimeInterval(-3600))
+        XCTAssertTrue(repository.store(cached, for: source))
+        let coordinator = WidgetRefreshCoordinator()
+        let service = WidgetRefreshService(api: recorder.client(), lockScreen: true)
+        let first = await coordinator.refresh(repository: repository, service: service, now: now)
+        guard case .retry(let partial, let deadline) = first else { return XCTFail("Expected retry") }
+        XCTAssertEqual(deadline, now.addingTimeInterval(300))
+        XCTAssertEqual(partial?.matches.map(\.id), ["43"])
+        XCTAssertEqual(partial?.savedAtEpochMillis, cached.savedAtEpochMillis)
+        XCTAssertEqual(repository.loadBestSnapshot(), cached)
         XCTAssertEqual(recorder.requestPaths.last, favoriteMatchesPath)
-        XCTAssertEqual(updated.matches.map(\.id), ["43"])
+        let second = await coordinator.refresh(repository: repository, service: service, now: now.addingTimeInterval(60))
+        XCTAssertEqual(second, first)
+        XCTAssertEqual(recorder.requestPaths.count, 3)
+        _ = await coordinator.refresh(repository: repository, service: service, now: deadline)
+        XCTAssertEqual(recorder.requestPaths.count, 6)
+        XCTAssertEqual(repository.loadBestSnapshot(), cached)
     }
 
     private func snapshot(

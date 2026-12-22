@@ -148,13 +148,17 @@ enum WidgetRefreshOutcome: Equatable {
     }
 }
 
+private struct PartialRefresh: Error {
+    let snapshot: UpcomingMatchesSnapshot
+}
+
 /// Shares an in-flight refresh across widget families without reusing another configuration's result.
 actor WidgetRefreshCoordinator {
     static let shared = WidgetRefreshCoordinator()
     private static let retryInterval: TimeInterval = 5 * 60
 
     private var pending: [String: Task<WidgetRefreshOutcome, Never>] = [:]
-    private var retryAfter: [String: Date] = [:]
+    private var retries: [String: (deadline: Date, partial: UpcomingMatchesSnapshot?)] = [:]
 
     func refresh(repository: WidgetSnapshotRepository, service: WidgetRefreshService, now: Date) async -> WidgetRefreshOutcome {
         guard let source = repository.loadSource() else {
@@ -176,9 +180,9 @@ actor WidgetRefreshCoordinator {
     private func refresh(repository: WidgetSnapshotRepository, service: WidgetRefreshService, source: UpcomingMatchesSnapshot, cached: UpcomingMatchesSnapshot, now: Date) async -> WidgetRefreshOutcome {
         let key = (repository.sourceURL?.absoluteString ?? "") + (repository.refreshedURL?.absoluteString ?? "") + source.sourceSignature
         if let task = pending[key] { return await task.value }
-        retryAfter = retryAfter.filter { $0.value > now }
-        if let retryAfter = retryAfter[key] {
-            return .retry(snapshot: repository.loadBestSnapshot(), refreshAfter: retryAfter)
+        retries = retries.filter { $0.value.deadline > now }
+        if let retry = retries[key] {
+            return .retry(snapshot: retry.partial ?? repository.loadBestSnapshot(), refreshAfter: retry.deadline)
         }
         let task = Task<WidgetRefreshOutcome, Never> {
             do {
@@ -194,8 +198,10 @@ actor WidgetRefreshCoordinator {
                 return .retry(snapshot: repository.loadBestSnapshot(), refreshAfter: retryAfter)
             } catch {
                 let retryAfter = now.addingTimeInterval(Self.retryInterval)
-                self.retryAfter[key] = retryAfter
-                return .retry(snapshot: repository.loadBestSnapshot(), refreshAfter: retryAfter)
+                let partial = repository.loadSource()?.sourceSignature == source.sourceSignature
+                    ? (error as? PartialRefresh)?.snapshot : nil
+                self.retries[key] = (retryAfter, partial)
+                return .retry(snapshot: partial ?? repository.loadBestSnapshot(), refreshAfter: retryAfter)
             }
         }
         pending[key] = task
@@ -340,8 +346,11 @@ struct WidgetRefreshService {
             results: Array(results),
             at: now
         )
-        if let aggregateFailure, case .noMatches = LockScreenMatchState.make(snapshot: updated, now: now) {
-            throw aggregateFailure
+        if let aggregateFailure {
+            if case .noMatches = LockScreenMatchState.make(snapshot: updated, now: now) { throw aggregateFailure }
+            var partial = updated
+            partial.savedAtEpochMillis = source.savedAtEpochMillis
+            throw PartialRefresh(snapshot: partial)
         }
         return updated
     }
