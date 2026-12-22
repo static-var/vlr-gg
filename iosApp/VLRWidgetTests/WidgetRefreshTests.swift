@@ -250,6 +250,36 @@ final class WidgetRefreshTests: XCTestCase {
         XCTAssertEqual(recorder.requestPaths, [favoriteMatchesPath])
     }
 
+    func testSpoilerWriteExcludesAnOverlappingRefreshCommit() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("source.json")
+        let cache = directory.appendingPathComponent("refresh.json")
+        let repository = WidgetSnapshotRepository(sourceURL: url, refreshedURL: cache)
+        let source = snapshot(favorites: .init(matchIds: ["42"], teamIds: [], eventIds: [], playerIds: []))
+        try JSONEncoder().encode(source).write(to: url)
+        var hidden = source
+        hidden.spoilersHidden = true
+        let redacted = try JSONEncoder().encode(hidden)
+        let started = DispatchSemaphore(value: 0)
+        let done = DispatchSemaphore(value: 0)
+        var failure: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &failure) { target in
+            DispatchQueue.global().async {
+                started.signal()
+                XCTAssertFalse(repository.store(source, for: source))
+                done.signal()
+            }
+            XCTAssertEqual(started.wait(timeout: .now() + 2), .success)
+            XCTAssertEqual(done.wait(timeout: .now() + 0.1), .timedOut)
+            do { try redacted.write(to: target, options: .atomic) } catch { XCTFail(String(describing: error)) }
+        }
+        XCTAssertNil(failure)
+        XCTAssertEqual(done.wait(timeout: .now() + 2), .success)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path))
+    }
+
     func testSourceChangeDuringRefreshRejectsOldConfigurationResult() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

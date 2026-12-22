@@ -19,9 +19,10 @@ enum WidgetSnapshotStore {
                         updated.spoilersHidden = enabled
                         updated.matches = enabled ? matches.map { $0.withoutScores() } : matches
                         if enabled { updated.results = snapshot.results.map { $0.withoutScores() } }
-                        try JSONEncoder().encode(updated).write(to: url, options: .atomic)
+                        try write(JSONEncoder().encode(updated), to: url, hidingScores: enabled)
+                    } else if enabled, let snapshotURL {
+                        clearRefreshCaches(for: snapshotURL)
                     }
-                    if enabled, let snapshotURL { clearRefreshCaches(for: snapshotURL) }
                     reloadHomeWidgets()
                     continuation.resume()
                 } catch {
@@ -29,6 +30,19 @@ enum WidgetSnapshotStore {
                 }
             }
         }
+    }
+
+    private static func write(_ data: Data, to source: URL, hidingScores: Bool) throws {
+        var failure: NSError?
+        var result: Result<Void, Error>?
+        NSFileCoordinator().coordinate(writingItemAt: source, options: .forReplacing, error: &failure) { url in
+            result = Result {
+                try data.write(to: url, options: .atomic)
+                if hidingScores { clearRefreshCaches(for: url) }
+            }
+        }
+        if let failure { throw failure }
+        try result?.get()
     }
 
     private static func clearRefreshCaches(for source: URL) {
@@ -61,10 +75,8 @@ enum WidgetSnapshotStore {
             }
 
             do {
-                try data.write(to: snapshotURL, options: .atomic)
-                if (try? JSONDecoder().decode(UpcomingMatchesSnapshot.self, from: data))?.spoilersHidden == true {
-                    clearRefreshCaches(for: snapshotURL)
-                }
+                let snapshot = try JSONDecoder().decode(UpcomingMatchesSnapshot.self, from: data)
+                try write(data, to: snapshotURL, hidingScores: snapshot.spoilersHidden)
                 reloadHomeWidgets()
             } catch {
                 logger.error("Unable to publish widget snapshot: \(error.localizedDescription, privacy: .public)")

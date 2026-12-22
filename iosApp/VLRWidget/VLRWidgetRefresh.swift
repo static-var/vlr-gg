@@ -98,13 +98,17 @@ struct WidgetSnapshotRepository {
 
     @discardableResult
     func store(_ refreshed: UpcomingMatchesSnapshot, for source: UpcomingMatchesSnapshot) -> Bool {
-        guard
-            let refreshedURL,
-            loadSource()?.sourceSignature == source.sourceSignature
-        else {
-            return false
+        guard let sourceURL, let refreshedURL else { return false }
+        var failure: NSError?
+        var stored = false
+        NSFileCoordinator().coordinate(readingItemAt: sourceURL, options: [], error: &failure) { url in
+            guard decode(UpcomingMatchesSnapshot.self, from: url)?.sourceSignature == source.sourceSignature else { return }
+            stored = write(refreshed, for: source, to: refreshedURL)
         }
+        return stored
+    }
 
+    private func write(_ refreshed: UpcomingMatchesSnapshot, for source: UpcomingMatchesSnapshot, to refreshedURL: URL) -> Bool {
         do {
             let envelope = RefreshedSnapshotEnvelope(
                 sourceSignature: source.sourceSignature,
