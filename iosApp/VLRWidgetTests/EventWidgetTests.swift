@@ -17,7 +17,8 @@ final class EventWidgetTests: XCTestCase {
     func data(_ id: String, edit: ((inout [String: Any]) -> Void)? = nil) throws -> EventWidgetData {
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: fixtureBytes("event-" + id)) as? [String: Any])
         edit?(&json)
-        return try EventWidgetMapper.decode(JSONSerialization.data(withJSONObject: json), expectedEventID: id, at: now)
+        let response = try JSONDecoder().decode(EventResponse.self, from: JSONSerialization.data(withJSONObject: json))
+        return try response.data(for: id, favorites: [], at: now, timeZone: zone)
     }
 
     func source(_ id: String, hidden: Bool = false, teams: [String] = []) -> UpcomingMatchesSnapshot {
@@ -57,10 +58,10 @@ final class EventWidgetTests: XCTestCase {
         guard case .visible(.finished(.champion(_, let result), _)) = try content(plan(mismatched)).body else { return XCTFail() }
         XCTAssertNil(result)
         let unknownTime = try data("2766") { json in
-            var matches = json["matches"] as! [[String: Any]]
-            let index = matches.firstIndex { $0["id"] as? String == "753455" }!
-            matches[index]["time"] = ""
-            json["matches"] = matches
+            var matches = json["recent"] as! [[String: Any]]
+            let index = matches.firstIndex { $0["vlr_match_id"] as? String == "753455" }!
+            matches[index]["start_time"] = nil
+            json["recent"] = matches
         }
         XCTAssertEqual(unknownTime.matches.sorted(by: EventWidgetEngine.chronological).prefix(3).map(\.fixture.id),
                        ["753454", "753455", "753460"])
@@ -73,6 +74,30 @@ final class EventWidgetTests: XCTestCase {
         let americas = try data("2977")
         XCTAssertEqual(americas.groups.map(\.standings.count), [6, 6])
         guard case .visible(.finished(_, .prizes)) = try content(plan(americas)).body else { return XCTFail() }
+    }
+
+    func testFinishedEventSkipsOnlyUndatedIncompleteResults() throws {
+        let event = try data("2766")
+        func finished(day: WidgetDay? = nil, score: WidgetScore? = nil, placements: Bool = false) throws -> EventWidgetBody {
+            let fixture = EventWidgetFixture(id: "999999", participants: .init(left: .team(.init(id: "1", name: "A")),
+                right: .team(.init(id: "2", name: "B"))), start: nil, day: day, round: "", stage: "", format: nil)
+            let matches = event.matches + [EventWidgetMatch(fixture: fixture, phase: .completed(score))]
+            let value = EventWidgetData(event: event.event, matches: matches, groups: [],
+                                        prizes: placements ? event.prizes : [], detail: nil)
+            return try content(plan(value)).body
+        }
+        for placements in [true, false] {
+            guard case .visible(.finished(.champion(let team, let final), let list)) = try finished(placements: placements)
+            else { return XCTFail("Expected the known final") }
+            XCTAssertEqual(team.name, "LOUD")
+            XCTAssertEqual(final?.matchID, "754737")
+            if case .matches(let rows) = list { XCTAssertEqual(rows.rows.first?.fixture.id, "999999") }
+        }
+        guard case .visible(.finished(.unconfirmed, _)) = try finished(day: WidgetDay("2026-10-19"))
+        else { return XCTFail("A later dated result blocks an inferred champion") }
+        guard case .visible(.finished(.champion(let winner, _), _)) = try finished(score: .init(team: 2, opponent: 0))
+        else { return XCTFail("Expected an undated victory to count") }
+        XCTAssertEqual(winner.name, "A")
     }
 
     func testUpcomingIgnoresReportedStatusAndFavoritesChooseTheGroup() throws {
@@ -115,30 +140,11 @@ final class EventWidgetTests: XCTestCase {
     }
 
     func testDateBoundsStrictDaysUTCStartsAndFloatingLabels() throws {
-        let cases = [
-            ("Sep 24 – Oct 18, 2026", "2026-09-24", "2026-10-18"),
-            ("Dec 11–14, 2026", "2026-12-11", "2026-12-14"),
-            ("Sep 12 – TBD", "2026-09-12", nil), ("Nov 1 – TBD", "2026-11-01", nil),
-            ("Feb 20 – Mar 3, 2027", "2027-02-20", "2027-03-03"),
-            ("Dec 28 – Jan 4, 2027", "2026-12-28", "2027-01-04"),
-            ("Oct 1 - Oct 4, 2026", "2026-10-01", "2026-10-04"),
-            ("Feb 29 - Mar 1, 2028", "2028-02-29", "2028-03-01"),
-        ]
-        for (text, start, end) in cases {
-            let bounds = EventWidgetDates.parse(text, matchDays: [], reference: now)
-            XCTAssertEqual(bounds, EventDateBounds(start: WidgetDay(start), endInclusive: end.flatMap(WidgetDay.init)), text)
-        }
-        for text in ["Feb 29 - Mar 1, 2027", "Oct 30 - Oct 1, 2026", "Feb 31 - Mar 2, 2026", "Oct 1 - Oct 2, 26", "bad"] {
-            XCTAssertEqual(EventWidgetDates.parse(text, matchDays: [], reference: now), .init(start: nil, endInclusive: nil), text)
-        }
-        XCTAssertEqual(EventWidgetDates.parse("bad", matchDays: [WidgetDay("2027-02-20")!, WidgetDay("2027-03-03")!], reference: now),
-                       .init(start: WidgetDay("2027-02-20"), endInclusive: WidgetDay("2027-03-03")))
-        let instant = widgetInstant("2026-10-18T06:00:00Z")
-        XCTAssertEqual(EventWidgetDates.matchStart(date: "2026-10-18", time: "06:00"), instant)
-        XCTAssertEqual(EventWidgetDates.matchStart(date: "2026-10-18", time: "06:00:00"), instant)
-        XCTAssertEqual(EventWidgetDates.matchStart(date: "", time: "2026-10-18T06:00:00.125Z"), instant?.addingTimeInterval(0.125))
-        for time in ["", "TBD", "25:00", "06:70", "6:00"] { XCTAssertNil(EventWidgetDates.matchStart(date: "2026-10-18", time: time)) }
-        XCTAssertNil(EventWidgetDates.matchStart(date: "2026-02-30", time: "06:00"))
+        let event = try data("2766")
+        XCTAssertEqual(event.event.dates, EventDateBounds(start: WidgetDay("2026-09-24"), endInclusive: WidgetDay("2026-10-18")))
+        let final = try XCTUnwrap(event.matches.first { $0.fixture.id == "754737" })
+        XCTAssertEqual(final.fixture.start, widgetInstant("2026-10-18T06:00:00Z"))
+        XCTAssertNil(WidgetDay("2026-02-30"))
         XCTAssertNil(WidgetDay("26-10-18"))
         for name in ["America/Los_Angeles", "Asia/Kolkata"] {
             XCTAssertEqual(widgetDate(WidgetDay("2026-10-18"), locale: locale, timeZone: TimeZone(identifier: name)!), "Oct 18")
@@ -169,22 +175,45 @@ final class EventWidgetTests: XCTestCase {
         XCTAssertEqual(EventWidgetDates.progress(bounds, phase: .notStarted, at: during, timeZone: zone), .empty)
     }
 
+    func testOpenSlotsAndDayFallbackKeepPartialEventFixtures() throws {
+        let json = """
+        {"event_id":"1","name":"Masters","status":"upcoming","upcoming":[
+          {"status":"tbd","teams":[],"day":"","start_time":"2026-10-22T10:00:00Z"},
+          {"status":"upcoming","teams":[{"name":"A"}],"day":"2026-10-21","start_time":"2026-10-22T01:00:00Z"},
+          {"status":"upcoming","teams":[{},{},{}]}]}
+        """
+        let response = try JSONDecoder().decode(EventResponse.self, from: Data(json.utf8))
+        let event = try response.data(for: "1", favorites: [], at: now, timeZone: zone)
+        XCTAssertEqual(event.matches.map(\.fixture.day), [WidgetDay("2026-10-22"), WidgetDay("2026-10-21")])
+        XCTAssertEqual(event.matches.first?.fixture.participants, .init(left: .undecided, right: .undecided))
+        XCTAssertEqual(event.matches.last?.fixture.participants, .init(left: .team(.init(id: nil, name: "A")), right: .undecided))
+    }
+
     func testRosterSourcesUnknownSlotsAndMalformedOptionalFacts() throws {
         let event = try data("2977")
         let sentinels = event.groups.flatMap(\.standings).first { $0.team.name == "Sentinels" }?.team
         XCTAssertNil(sentinels?.id)
         XCTAssertNotNil(sentinels?.logo)
         XCTAssertEqual(event.matches.flatMap { $0.fixture.participants.teams }.first { $0.name == "LOUD" }?.id, "6961")
-        let json = #"{"id":"test","title":"Title","teams":[{"id":"1","name":"A"},{"id":"2","name":" a "}],"prizes":[{"position":"1st","team":{"id":"3","name":"B","img":"b"}}],"matches":[{"id":"m","status":"live","teams":[{"name":"A","score":-1},{"name":"B","score":2}]},{"id":"m","teams":[]},{"id":"other","status":"tbd","teams":[{"name":""},{"name":"Stranger"}]},{"id":"blank","teams":[{},{},{}]},{"teams":[]}]}"#
-        let normalized = try EventWidgetMapper.decode(Data(json.utf8), expectedEventID: "test", at: now)
+        let json = """
+        {"event_id":"1","name":"Title","status":"ongoing","stage":"Groups","live":[
+            {"vlr_match_id":"22","status":"live","stage":"TBD","teams":[{"name":"A","score":-1},{"vlr_team_id":"3","name":"B","score":2}]},
+            {"vlr_match_id":"22","status":"live","teams":[{},{}]}],
+         "upcoming":[{"status":"tbd","teams":[{"name":""},{"name":"Stranger","img":"-","code":"TBD"}]},
+                     {"status":"tbd","teams":[{},{},{}]}]}
+        """
+        let response = try JSONDecoder().decode(EventResponse.self, from: Data(json.utf8))
+        let normalized = try response.data(for: "1", favorites: [], at: now, timeZone: zone)
+        XCTAssertEqual(normalized.matches.first?.fixture.stage, "Groups")
         XCTAssertEqual(normalized.matches.count, 2)
         XCTAssertNil(normalized.matches[0].fixture.participants.left.team?.id)
         XCTAssertEqual(normalized.matches[0].fixture.participants.right.team?.id, "3")
         XCTAssertEqual(normalized.matches[0].phase, .live(nil))
         XCTAssertEqual(normalized.matches[1].fixture.participants.left, .undecided)
         XCTAssertEqual(normalized.matches[1].fixture.participants.right, .team(.init(id: nil, name: "Stranger")))
-        XCTAssertThrowsError(try EventWidgetMapper.decode(Data(json.utf8), expectedEventID: "wrong", at: now))
-        let minimal = try EventWidgetMapper.decode(Data(#"{"id":"test","title":"Title","matches":null,"prize":3}"#.utf8), expectedEventID: "test", at: now)
+        XCTAssertThrowsError(try response.data(for: "wrong", favorites: [], at: now, timeZone: zone))
+        let empty = try JSONDecoder().decode(EventResponse.self, from: Data(#"{"event_id":"1","name":"Title","status":"unknown"}"#.utf8))
+        let minimal = try empty.data(for: "1", favorites: [], at: now, timeZone: zone)
         XCTAssertEqual(minimal.matches, [])
         XCTAssertNil(minimal.event.prizePool)
     }
@@ -204,6 +233,25 @@ final class EventWidgetTests: XCTestCase {
         guard case .visible(.scheduled(_, .matches)) = try content(plan(event("Grand Final", "Playoffs"))).body else { return XCTFail() }
         let exact = event("gRoUp OmEgA", "Group Stage")
         guard case .visible(.scheduled(_, .group)) = try content(plan(exact)).body else { return XCTFail() }
+    }
+
+    func testPartialResultDoesNotHideTheLatestVictoryBetweenMatches() throws {
+        let json = """
+        {"event_id":"1","name":"Masters","status":"ongoing","recent":[
+          {"vlr_match_id":"1","status":"completed","start_time":"2026-10-20T10:00:00Z",
+           "teams":[{"name":"A","score":2},{"name":"B","score":1}]},
+          {"vlr_match_id":"2","status":"completed","teams":[{"name":"C"}]}],
+         "upcoming":[{"vlr_match_id":"3","status":"upcoming","start_time":"2026-10-21T10:00:00Z","teams":[]}]}
+        """
+        let response = try JSONDecoder().decode(EventResponse.self, from: Data(json.utf8))
+        let event = try response.data(for: "1", favorites: [], at: now, timeZone: zone)
+        guard case .visible(.between(let hero, _)) = try content(plan(event)).body else { return XCTFail() }
+        XCTAssertEqual(hero.last.matchID, "1")
+        XCTAssertEqual(hero.next.id, "3")
+        let past = EventWidgetData(event: event.event, matches: event.matches.filter { $0.phase != .upcoming },
+                                   groups: [], prizes: [], detail: nil)
+        guard case .visible(.gap(_, let list)) = try content(plan(past)).body else { return XCTFail() }
+        XCTAssertEqual(list.rows.map(\.fixture.id), ["2", "1"])
     }
 
     func testExpiryAndResultCutoffReprojectAtExactBoundary() throws {
@@ -328,44 +376,53 @@ final class EventWidgetTests: XCTestCase {
         guard case .visible(.scheduled(_, .matches)) = try content(plan(ambiguous)).body else { return XCTFail() }
     }
 
-    func testSharedDetailsUseBo5AndOrientMapsByIdentity() throws {
-        let event = try data("2766")
-        let details = try JSONDecoder().decode(WidgetMatchDetailsResponse.self, from: fixtureBytes("match-754737"))
-        let enriched = EventWidgetMapper.enrich(event, matchID: "754737", details: details)
-        XCTAssertEqual(enriched.matches.first { $0.fixture.id == "754737" }?.fixture.format, .bo5)
-        XCTAssertEqual(enriched.detail?.maps.prefix(4).map(\.score?.text), ["13–11", "8–13", "13–5", "13–10"])
-        XCTAssertEqual(enriched.detail?.maps.prefix(4).map(\.status), [.won, .lost, .won, .won])
-        let reversed = WidgetMatchDetailsResponse(veto: details.veto, data: details.data, teams: details.teams.reversed(), event: details.event,
-            current_map: details.current_map, total_maps: details.total_maps, map_count: details.map_count)
-        XCTAssertEqual(EventWidgetMapper.enrich(event, matchID: "754737", details: reversed).detail, enriched.detail)
+    func testLiveEventKeepsMapOrderAndLeftSideScores() throws {
+        let json = """
+        {"event_id":"1","name":"Masters","status":"ongoing","live":[
+          {"vlr_match_id":"754737","status":"live","best_of":5,"teams":[{"name":"LOUD"},{"name":"Team Vitality"}],
+           "maps":[{"number":2,"name":"Bind","scores":[8,13],"status":"completed","winner":1},
+                   {"number":1,"name":"Ascent","scores":[13,11],"status":"completed","winner":0},
+                   {"number":3,"name":"Split","scores":[7,5],"status":"live"}]}]}
+        """
+        let response = try JSONDecoder().decode(EventResponse.self, from: Data(json.utf8))
+        let event = try response.data(for: "1", favorites: [], at: now, timeZone: zone)
+        XCTAssertEqual(event.matches.first?.fixture.format, .bo5)
+        XCTAssertEqual(event.detail?.maps.map(\.score?.text), ["13–11", "8–13", "7–5"])
+        XCTAssertEqual(event.detail?.maps.map(\.status), [.won, .lost, .live])
     }
 
-    func testSharedMapNamesAreUniqueAndIDsWinOverConflictingNames() throws {
-        let json = #"{"total_maps":5,"teams":[{"id":"wrong","name":"Alpha"},{"id":"a","name":"Alpha"}],"data":[{"map":" Split ","teams":[{"id":"wrong","name":"Alpha","score":5},{"id":"a","name":"Alpha","score":13}]}],"veto":[{"action":"remains","map":"split"}],"current_map":{"name":"SPLIT","scores":[5,7]}}"#
-        let details = try JSONDecoder().decode(WidgetMatchDetailsResponse.self, from: Data(json.utf8))
-        let pair = WidgetMatchPair(left: .team(.init(id: "a", name: "Alpha")), right: .team(.init(id: "b", name: "Beta")))
-        let series = WidgetSeriesMapper.make(details: details, participants: pair, perspective: .left)
-        XCTAssertEqual(series.maps.count, 1)
-        XCTAssertEqual(series.maps[0].name, "Split")
-        XCTAssertEqual(series.maps[0].score?.text, "7–5")
-        XCTAssertEqual(series.maps[0].status, .live)
-    }
-
-    func testRefreshUsesOneOptionalDetailRequestAndBaseFallback() async throws {
-        let bytes = try fixtureBytes("event-3122")
+    func testRefreshKeepsFavoritesLocalAndUsesInlineMaps() async throws {
+        let bytes = Data("""
+        {"event_id":"3122","name":"Masters","status":"ongoing","live":[
+            {"id":"bracket","vlr_match_id":"777919","status":"live","best_of":3,
+             "teams":[{"name":"A","vlr_team_id":"1","score":1},{"name":"B","score":0}],
+             "maps":[{"number":1,"name":"Bind","status":"completed","scores":[13,9],"winner":0}]}],
+         "upcoming":[{"id":"123","vlr_match_id":"bad","status":"upcoming","teams":[{},{}]},
+                     {"status":"tbd","teams":[{},{}]},{"status":"tbd","teams":[{},{}]}],
+         "groups":[{"name":"A","rows":[{"rank":1,"team":{"name":"A"},"wins":2,"losses":1,"map_difference":1}]}],
+         "placements":[{"place":1,"place_to":1,"team":{"name":"A"}}]}
+        """.utf8)
         let recorder = EventRequestRecorder(bytes: bytes)
         let api = WidgetAPIClient(baseURL: URL(string: "https://fixture.invalid")!, authorization: "fixture-token") { request in
             await recorder.load(request)
         }
         let store = FavoriteWidgetStore<EventWidgetData>(namespace: .event, directory: nil, now: { self.now })
         let service = EventWidgetRefreshService(api: api, store: store)
-        let fetched = await service.refresh(eventID: "3122", source: source("3122"), at: now, timeZone: zone)
-        XCTAssertEqual(fetched?.value.matches.count, 78)
-        XCTAssertNil(fetched?.value.detail)
+        let fetched = await service.refresh(eventID: "3122", source: source("3122", teams: ["2", "1", "1", "invalid"]), at: now, timeZone: zone)
+        let matches = try XCTUnwrap(fetched?.value.matches)
+        XCTAssertEqual(Set(matches.map(\.fixture.id)).count, 4)
+        let eventURL = VLRWidgetContract.detailsURL(kind: "event", id: "3122")
+        for match in matches.dropFirst() {
+            XCTAssertEqual(favoriteMatchURL(match.fixture.id, fallback: eventURL), eventURL)
+        }
+        XCTAssertEqual(fetched?.value.detail?.matchID, "777919")
+        XCTAssertEqual(fetched?.value.detail?.maps.first?.status, .won)
+        XCTAssertEqual(fetched?.value.groups.first?.standings.first?.wins, 2)
+        XCTAssertEqual(fetched?.value.prizes.first?.position, "1st")
         let paths = await recorder.paths
-        XCTAssertEqual(paths, ["/api/v1/events/3122", "/api/v1/matches/777919"])
+        XCTAssertEqual(paths, ["/api/v1/widgets/events/3122"])
         let headers = await recorder.headers
-        XCTAssertEqual(headers, ["fixture-token|dev.staticvar.vlr|true", "fixture-token|dev.staticvar.vlr|true"])
+        XCTAssertEqual(headers, ["fixture-token|dev.staticvar.vlr|true"])
         let invalid = await service.refresh(eventID: "removed", source: source("3122"), at: now, timeZone: zone)
         XCTAssertNil(invalid)
     }
@@ -378,9 +435,9 @@ private actor EventRequestRecorder {
     init(bytes: Data) { self.bytes = bytes }
     func load(_ request: URLRequest) -> (Data, HTTPURLResponse) {
         let url = request.url!
-        paths.append(url.path)
+        paths.append(url.path + (url.query.map { "?" + $0 } ?? ""))
         headers.append((request.value(forHTTPHeaderField: "Authorization") ?? "") + "|" + (request.value(forHTTPHeaderField: "app-name") ?? "") + "|" + String(request.value(forHTTPHeaderField: "Accept-Language") != nil))
-        return (bytes, HTTPURLResponse(url: url, statusCode: url.path.contains("/matches/") ? 503 : 200, httpVersion: nil, headerFields: nil)!)
+        return (bytes, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
     }
 }
 
@@ -403,7 +460,7 @@ extension EventWidgetTests {
             .init(id: id, participants: pair ?? final.fixture.participants, start: offset.map { now.addingTimeInterval($0) },
                   day: WidgetDay("2026-10-20"), round: round, stage: "Playoffs", format: format)
         }
-        let next = fixture("next", 21_600, round: "Lower Final")
+        let next = fixture("2", 21_600, round: "Lower Final")
         let later = [fixture("row-1", 32_400, round: "Lower Round 3"), fixture("row-2", 86_400, round: "Lower Final", pair: .init(left: .undecided, right: pair.right)),
                      fixture("row-3", 172_800, pair: .init(left: .undecided, right: .undecided))]
         let upcoming = EventMatchList(heading: .upNext, rows: later.map { .init(fixture: $0, phase: .upcoming) })
@@ -439,9 +496,9 @@ extension EventWidgetTests {
                     score: live ? .init(team: 6, opponent: 4) : completed ? .init(team: won ? 13 : 9, opponent: won ? 9 : 13) : nil)
             }
         }
-        let grand = fixture("live", -3_600)
+        let grand = fixture("3", -3_600)
         let live = EventLiveHero(fixture: grand, score: .init(team: 2, opponent: 1), maps: Array(maps(2).prefix(3)), otherLiveCount: 0)
-        let lastFixture = fixture("last", -3_600, round: "Lower Round 3")
+        let lastFixture = fixture("4", -3_600, round: "Lower Round 3")
         let victory = try XCTUnwrap(EventWidgetVictory(match: .init(fixture: lastFixture, phase: .completed(.init(team: 1, opponent: 2)))))
         let between = EventBetweenHero(last: victory, next: fixture("tomorrow", 86_400))
         let finished = try content(plan(champions))
@@ -450,7 +507,7 @@ extension EventWidgetTests {
         var cases: [RenderCase] = [
             RenderCase(name: "gallery-sample", content: .content(EventWidgetEngine.sample(at: now)), value: "2:14\u{202F}PM",
                 lead: "First match", day: "Today"),
-            visible("01-first-match", .scheduled(.first(fixture("first", 172_800, round: "Upper Round 1")), .matches(upcoming)), "12:00\u{202F}PM",
+            visible("01-first-match", .scheduled(.first(fixture("1", 172_800, round: "Upper Round 1")), .matches(upcoming)), "12:00\u{202F}PM",
                 lead: "First match", day: "Thu, Oct 22", context: "LOUD vs Team Vitality · Upper Round 1",
                 subtitle: .starts(WidgetDay("2026-10-22"), location: "São Paulo"), progress: .empty),
             visible("01-first-unknown-time", .scheduled(.first(fixture("first-unknown", nil, round: "Upper Round 1")), .matches(upcoming)), "TBD",
@@ -546,12 +603,13 @@ extension EventWidgetTests {
 
     func testHeroTapTargetsAcrossVisibleAndHiddenStates() throws {
         let cases = try renderCases()
+        let sample = EventWidgetEngine.sample(at: now)
+        XCTAssertEqual(sample.heroURL, sample.widgetURL)
         let targets = [
-            "gallery-sample": "https://valesports.app/match/sample",
-            "01-first-match": "https://valesports.app/match/first",
-            "02-up-next": "https://valesports.app/match/next",
-            "04-live-today": "https://valesports.app/match/live",
-            "06-result-right-winner": "https://valesports.app/match/last",
+            "01-first-match": "https://valesports.app/match/1",
+            "02-up-next": "https://valesports.app/match/2",
+            "04-live-today": "https://valesports.app/match/3",
+            "06-result-right-winner": "https://valesports.app/match/4",
         ]
         for (name, target) in targets {
             let scenario = try XCTUnwrap(cases.first { $0.name == name })
@@ -564,9 +622,9 @@ extension EventWidgetTests {
             guard case .content(let content) = scenario.content else { continue }
             switch content.body {
             case .hidden(.scheduled(let hero, _)):
-                XCTAssertEqual(content.heroURL, VLRWidgetContract.matchURL(id: hero.fixture.id), scenario.name)
+                XCTAssertEqual(content.heroURL, validWidgetID(hero.fixture.id) ? VLRWidgetContract.matchURL(id: hero.fixture.id) : content.widgetURL, scenario.name)
             case .hidden(.live(let hero, _)):
-                XCTAssertEqual(content.heroURL, VLRWidgetContract.matchURL(id: hero.fixture.id), scenario.name)
+                XCTAssertEqual(content.heroURL, validWidgetID(hero.fixture.id) ? VLRWidgetContract.matchURL(id: hero.fixture.id) : content.widgetURL, scenario.name)
             case .visible(.gap), .hidden(.gap), .hidden(.finished), .visible(.finished(.unconfirmed, _)):
                 XCTAssertEqual(content.heroURL, content.widgetURL, scenario.name)
             default: break

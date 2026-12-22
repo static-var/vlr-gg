@@ -1,0 +1,13 @@
+<resources>
+    <string name="ask_compare_description">%1$s. %2$s %3$s. %4$s %5$s.</string>
+    <string name="ask_compare_kills">Убийства</string>
+    <string name="ask_compare_deaths">Смерти</string>
+    <string name="ask_compare_assists">Помощь</string>
+    <string name="ask_compare_acs">Средний боевой счёт</string>
+    <string name="ask_compare_adr">Урон за раунд</string>
+    <string name="ask_compare_wins">Победы</string>
+    <string name="ask_compare_losses">Поражения</string>
+    <string name="ask_compare_points">Очки</string>
+    <string name="ask_compare_win_rate">Процент побед</string>
+    <string name="ask_compare_score">Счёт</string>
+</resources>

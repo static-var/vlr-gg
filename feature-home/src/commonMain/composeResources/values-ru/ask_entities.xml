@@ -1,0 +1,9 @@
+<resources>
+    <string name="ask_current_roster">Текущий состав</string>
+    <string name="ask_lineup">Состав на матч</string>
+    <string name="ask_world_rank">В мире № %1$d</string>
+    <string name="ask_region_rank">В регионе № %1$d</string>
+    <string name="ask_record">%1$s В · %2$s П</string>
+    <string name="ask_rounds">Раунды</string>
+    <string name="ask_event">Турнир</string>
+</resources>

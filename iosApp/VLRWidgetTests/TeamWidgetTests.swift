@@ -19,7 +19,7 @@ final class TeamWidgetTests: XCTestCase {
         for (offset, expected) in cases {
             XCTAssertEqual(WidgetKickoff.make(start: offset.map { now.addingTimeInterval($0) }, now: now, locale: locale, timeZone: zone), expected)
         }
-        let start = TeamWidgetMapper.date("2026-10-22T20:00:00Z")!
+        let start = widgetInstant("2026-10-22T20:00:00Z")!
         XCTAssertEqual(WidgetKickoff.make(start: start, now: now, locale: locale, timeZone: zone), .scheduled(day: "Thu, Oct 22", time: "8:00\u{202F}PM"))
         XCTAssertEqual(WidgetKickoff.make(start: start, now: now, locale: Locale(identifier: "de_DE"), timeZone: zone), .scheduled(day: "Do. 22. Okt.", time: "20:00"))
         XCTAssertEqual(WidgetKickoff.make(start: now.addingTimeInterval(86_400), now: now, locale: Locale(identifier: "de_DE"), timeZone: zone),
@@ -69,10 +69,10 @@ final class TeamWidgetTests: XCTestCase {
     }
 
     func testMatchTimesParseInstantsWithAndWithoutFractionalSeconds() throws {
-        let whole = try XCTUnwrap(TeamWidgetMapper.date("2026-10-22T20:00:00Z"))
-        let fractional = try XCTUnwrap(TeamWidgetMapper.date("2026-10-22T20:00:00.125Z"))
+        let whole = try XCTUnwrap(widgetInstant("2026-10-22T20:00:00Z"))
+        let fractional = try XCTUnwrap(widgetInstant("2026-10-22T20:00:00.125Z"))
         XCTAssertEqual(fractional.timeIntervalSince(whole), 0.125, accuracy: 0.001)
-        XCTAssertNil(TeamWidgetMapper.date("2026-10-15"))
+        XCTAssertNil(widgetInstant("2026-10-15"))
     }
 
     func testResultDayKeepsItsCalendarDateInEveryTimeZone() throws {
@@ -112,12 +112,12 @@ final class TeamWidgetTests: XCTestCase {
         XCTAssertEqual(series.maps.map(\.pick), [.team("SEN"), .opponent("FNC"), .decider, .decider])
         XCTAssertEqual(content.history.map(\.id), ["1", "2", "3", "4", "5"])
         XCTAssertEqual(content.header.rank, 4)
-        let reversedDetails = try self.content(live: true, detailsOppositeOrder: true)
-        guard case .live(let reversed) = reversedDetails.state else { return XCTFail("Expected live series") }
+        let leftSide = try self.content(live: true)
+        guard case .live(let reversed) = leftSide.state else { return XCTFail("Expected live series") }
         XCTAssertEqual(reversed.maps.map(\.score?.text), ["13–8", "9–13", "7–5", nil])
-        let missingPreviewTag = try self.content(live: true, ownTag: nil)
-        guard case .live(let withoutTag) = missingPreviewTag.state else { return XCTFail("Expected live series") }
-        XCTAssertEqual(withoutTag.maps.first?.pick, .team("SEN"))
+        let missingTeamTag = try self.content(live: true, ownTag: nil)
+        guard case .live(let withoutTag) = missingTeamTag.state else { return XCTFail("Expected live series") }
+        XCTAssertEqual(withoutTag.maps.first?.pick, .team("Sentinels"))
     }
 
     func testRedactionRemovesResultsSeriesScoresAndAllMapProgress() throws {
@@ -224,21 +224,36 @@ final class TeamWidgetTests: XCTestCase {
     }
 
     func testMatchSelectionPrefersLiveThenNextAndIgnoresUnrelatedOrCompleted() throws {
-        let decoder = JSONDecoder()
-        let matches = try decoder.decode([RemoteMatchPreview].self, from: Data("""
-        [
-          {"id":"other","event":"Masters","series":"Bo3","status":"live","team1":{"id":"9","name":"Other"},"team2":{"id":"8","name":"Other"}},
-          {"id":"later","event":"Masters","series":"Bo3","status":"upcoming","time":"2026-10-23T20:00:00Z","team1":{"id":"2","name":"Sentinels"},"team2":{"id":"1","name":"FNATIC"}},
-          {"id":"next","event":"Masters","series":"Bo3","status":"upcoming","time":"2026-10-22T20:00:00Z","team1":{"id":"2","name":"Sentinels"},"team2":{"name":"TBD"}},
-          {"id":"final","event":"Masters","series":"Bo3","status":"completed","team1":{"id":"2","name":"Sentinels"},"team2":{"id":"1","name":"FNATIC"}},
-          {"id":"live","event":"Masters","series":"Bo3","status":"live","team1":{"id":"1","name":"FNATIC"},"team2":{"id":"2","name":"Sentinels"}}
-        ]
-        """.utf8))
-        XCTAssertEqual(TeamWidgetMapper.match(for: "2", in: matches)?.id, "live")
-        XCTAssertEqual(TeamWidgetMapper.match(for: "2", in: Array(matches.dropLast()))?.id, "next")
+        for (team, status, expected) in [("2", "live", "1"), ("9", "live", "2"), ("2", "completed", "2")] {
+            let json = """
+            {"team_id":"2","name":"Sentinels","live":{"vlr_match_id":"1","status":"\(status)","side":0,
+             "teams":[{"vlr_team_id":"\(team)"},{"name":"Other"}]},
+             "next":{"vlr_match_id":"2","status":"upcoming","side":0,"teams":[{"vlr_team_id":"2"},{}]}}
+            """
+            let response = try JSONDecoder().decode(TeamResponse.self, from: Data(json.utf8))
+            XCTAssertEqual(try response.content(for: "2").fixture?.id, expected)
+        }
     }
 
-    func testRefreshUsesAuthenticatedFavoritePreviewAndLoadsDetailsForUpcomingAndLiveTeam() async throws {
+    func testFixturesWithoutVLRLinksRemainVisible() async throws {
+        let client = WidgetAPIClient(baseURL: URL(string: "https://example.test")!, authorization: nil) { request in
+            let json = """
+            {"team_id":"2","name":"Sentinels","next":{"id":"123","status":"upcoming","side":0,
+             "teams":[{"name":"Sentinels"},{"name":"A"}]},
+             "recent":[{"status":"completed","side":0,"won":true,"teams":[{"name":"Sentinels"},{"name":"B"}]}]}
+            """
+            return (Data(json.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+        let source = UpcomingMatchesSnapshot(savedAtEpochMillis: 0, clientId: "client", hasFavorites: true,
+            favorites: .empty, spoilersHidden: false, matches: [], theme: .preview,
+            favoriteTeams: [.init(id: "2", name: "Sentinels")])
+        let content = try await TeamWidgetRefreshService(api: client).refresh(teamID: "2", source: source)
+        XCTAssertEqual(content.fixture?.opponent?.name, "A")
+        XCTAssertEqual(content.history.first?.opponent.name, "B")
+        XCTAssertEqual(content.heroURL, content.widgetURL)
+    }
+
+    func testRefreshUsesOneAuthenticatedTeamRequestAndReordersScores() async throws {
         let recorder = TeamWidgetRequestRecorder()
         let client = WidgetAPIClient(baseURL: URL(string: "https://example.test")!, authorization: "test-token") { request in
             await recorder.load(request)
@@ -249,11 +264,14 @@ final class TeamWidgetTests: XCTestCase {
         let service = TeamWidgetRefreshService(api: client)
         let upcoming = try await service.refresh(teamID: "2", source: source)
         guard case .upcoming(let fixture) = upcoming.state else { return XCTFail("Expected upcoming fixture") }
-        XCTAssertEqual(fixture, TeamWidgetFixture(id: "100",
+        XCTAssertEqual(upcoming.heroURL, VLRWidgetContract.matchURL(id: "555"))
+        XCTAssertEqual(fixture, TeamWidgetFixture(id: "555",
             opponent: .init(id: "1", name: "FNATIC", tag: "FNC", logo: "https://example.test/fnatic.png"),
             start: nil, event: "Masters", stage: "Upper final", format: "Bo3"))
         let initialPaths = await recorder.paths
-        XCTAssertEqual(Set(initialPaths), ["/api/v2/rankings/teams/2", "/api/v1/favorites/saved-client/matches?include_results=false", "/api/v1/matches/100"])
+        XCTAssertEqual(initialPaths, ["/api/v1/widgets/teams/2"])
+        XCTAssertEqual(upcoming.history.first?.id, "99")
+        XCTAssertEqual(upcoming.history.first?.result, .win(.init(team: 2, opponent: 1)))
         await recorder.setLive()
         let live = try await service.refresh(teamID: "2", source: source)
         guard case .live(let series) = live.state else { return XCTFail("Expected live series") }
@@ -261,45 +279,55 @@ final class TeamWidgetTests: XCTestCase {
         XCTAssertEqual(series.maps.map(\.status), [.live])
         XCTAssertEqual(series.maps.first?.score?.text, "7–5")
         let paths = await recorder.paths
-        XCTAssertEqual(paths.last, "/api/v1/matches/100")
+        XCTAssertEqual(paths, Array(repeating: "/api/v1/widgets/teams/2", count: 2))
         let headers = await recorder.headers
         XCTAssertEqual(Set(headers), ["test-token|dev.staticvar.vlr"])
-        await recorder.failDetails()
-        let fallback = try await service.refresh(teamID: "2", source: source)
-        guard case .upcoming(let preview) = fallback.state else { return XCTFail("Expected preview fallback") }
-        XCTAssertEqual(preview, TeamWidgetFixture(id: "100", opponent: .init(id: "1", name: "FNATIC"),
-            start: nil, event: "Masters", stage: "Week 1–Quarterfinals", format: ""))
+        await recorder.failRequest()
+        do {
+            _ = try await service.refresh(teamID: "2", source: source)
+            XCTFail("Expected a refresh failure so the store can keep the previous snapshot")
+        } catch WidgetRefreshError.httpStatus(503) {}
     }
 
-    func testDetailsDecodeMissingListsAndNestedDefaults() throws {
-        let decoder = JSONDecoder()
-        let minimal = try decoder.decode(WidgetMatchDetailsResponse.self, from: Data("{\"event\":{\"stage\":\"Final\"},\"total_maps\":3}".utf8))
-        XCTAssertTrue(minimal.veto.isEmpty)
-        XCTAssertTrue(minimal.data.isEmpty)
-        XCTAssertTrue(minimal.teams.isEmpty)
-        XCTAssertEqual(minimal.event?.stage, "Final")
-        XCTAssertEqual(minimal.total_maps, 3)
-        let nested = try decoder.decode(WidgetMatchDetailsResponse.self, from: Data("{\"veto\":[{}],\"data\":[{}]}".utf8))
-        XCTAssertEqual(nested.veto.first?.action, "unknown")
-        XCTAssertEqual(nested.veto.first?.map, "")
-        XCTAssertEqual(nested.data.first?.map, "")
-        XCTAssertEqual(nested.data.first?.teams.count, 0)
+    func testMissingMapScoresDoNotUseSeriesScoresOrChangeMapStatus() throws {
+        let json = """
+        {"team_id":"2","name":"Sentinels","live":{"status":"live","side":0,
+         "teams":[{"name":"Sentinels","score":1},{"name":"Other","score":0}],
+         "maps":[{"number":1,"name":"Bind","status":"completed","winner":0},
+                 {"number":2,"name":"Lotus","status":"live"},
+                 {"number":3,"name":"Haven","status":"upcoming"}]},
+         "recent":[{"day":"2026-02-30","start_time":"2026-02-28T23:59:00Z","status":"completed","side":0,
+                    "won":true,"teams":[{"name":"Sentinels"},{"name":"Other"}]}]}
+        """
+        let response = try JSONDecoder().decode(TeamResponse.self, from: Data(json.utf8))
+        let value = try response.content(for: "2")
+        guard case .live(let series) = value.state else { return XCTFail("Expected live match") }
+        XCTAssertEqual(series.score?.text, "1–0")
+        XCTAssertEqual(series.maps.map(\.status), [.won, .live, .next])
+        XCTAssertEqual(series.maps.map { $0.scoreLabel(locale: locale) }, ["–", "–", "Next"])
+        XCTAssertEqual(value.history.first?.date, WidgetDay("2026-02-28"))
     }
 
-    func testUpcomingDetailsMapCountFallbackAndPreviewFormat() throws {
-        let profile = try JSONDecoder().decode(TeamWidgetRankingResponse.self, from: Data("""
-        {"team":{"id":"2","name":"Sentinels"},"recent":[]}
-        """.utf8))
-        let match = try JSONDecoder().decode(RemoteMatchPreview.self, from: Data("""
-        {"id":"100","event":"Masters","series":"Bo5","status":"upcoming","team1":{"id":"2","name":"Sentinels"},"team2":{"id":"1","name":"FNATIC","img":"https://example.test/preview.png","tag":"FNC"}}
-        """.utf8))
-        for (counts, expected) in [("\"total_maps\":3,\"map_count\":5", "Bo3"), ("\"map_count\":1", "Bo1"), ("\"total_maps\":2", "Bo5"), ("\"total_maps\":2,\"map_count\":3", "Bo5")] {
-            let details = try JSONDecoder().decode(WidgetMatchDetailsResponse.self,
-                from: Data("{\"veto\":[],\"data\":[],\"teams\":[],\(counts)}".utf8))
-            let result = TeamWidgetMapper.content(profile: profile, match: match, details: details)
-            XCTAssertEqual(result.fixture, TeamWidgetFixture(id: "100",
-                opponent: .init(id: "1", name: "FNATIC", tag: "FNC", logo: "https://example.test/preview.png"),
-                start: nil, event: "Masters", stage: "", format: expected))
+    func testTeamDefaultsAndIdentityValidation() throws {
+        let response = try JSONDecoder().decode(TeamResponse.self, from: Data(#"{"team_id":"2","name":"Sentinels","logo":"-","code":"TBD"}"#.utf8))
+        let value = try response.content(for: "2")
+        XCTAssertNil(value.header.team.logo)
+        XCTAssertNil(value.header.team.tag)
+        XCTAssertEqual(value.state, .idle(nil))
+        XCTAssertThrowsError(try response.content(for: "3"))
+    }
+
+    func testUpcomingBestOfAndStageFallback() throws {
+        for (count, expected) in [(1, "Bo1"), (3, "Bo3"), (5, "Bo5"), (2, "")] {
+            let json = """
+            {"team_id":"2","name":"Sentinels","next":{"vlr_match_id":"100","status":"upcoming","side":0,
+             "tournament":"Masters","stage":"TBD","label":"Upper final","best_of":\(count),
+             "teams":[{"vlr_team_id":"2"},{"vlr_team_id":"1","name":"FNATIC","code":"FNC"}]}}
+            """
+            let response = try JSONDecoder().decode(TeamResponse.self, from: Data(json.utf8))
+            XCTAssertEqual(try response.content(for: "2").fixture, TeamWidgetFixture(id: "100",
+                opponent: .init(id: "1", name: "FNATIC", tag: "FNC"),
+                start: nil, event: "Masters", stage: "Upper final", format: expected))
         }
     }
 
@@ -408,24 +436,30 @@ final class TeamWidgetTests: XCTestCase {
         return directory
     }
 
-    private func content(live: Bool = false, ownSecond: Bool = false, detailsOppositeOrder: Bool = false, ownTag: String? = "SEN") throws -> TeamWidgetContent {
-        let profile = TeamWidgetContent.sampleProfile
-        guard live else { return TeamWidgetMapper.content(profile: profile, match: nil, details: nil) }
-        let own = RemoteMatchPreview.Team(id: "2", name: "Sentinels", img: nil, score: 1, tag: ownTag)
-        let opponent = RemoteMatchPreview.Team(id: "1", name: "FNATIC", img: nil, score: 1, tag: "FNC")
-        let match = RemoteMatchPreview(id: "100", event: "Masters London", series: "Bo3", status: "live", time: nil,
-            team1: ownSecond ? opponent : own, team2: ownSecond ? own : opponent,
-            current_map: .init(name: "Ascent", number: 3, scores: ownSecond ? [5, 7] : [7, 5]))
-        func map(_ name: String, _ scores: [Int], live: Bool = false) -> WidgetMatchDetailsResponse.Map {
-            let teams = [RemoteMatchPreview.Team(id: nil, name: "Sentinels", img: nil, score: scores[0], tag: nil),
-                RemoteMatchPreview.Team(id: nil, name: "FNATIC", img: nil, score: scores[1], tag: nil)]
-            return .init(map: name, live: live, teams: ownSecond ? teams.reversed() : teams)
+    private func content(live: Bool = false, ownSecond: Bool = false, ownTag: String? = "SEN") throws -> TeamWidgetContent {
+        let history = try TeamWidgetContent.sampleProfile.recent.map { row -> [String: Any] in
+            let day = try XCTUnwrap(row.date)
+            return ["vlr_match_id": row.match_id, "status": "completed", "day": String(format: "%04d-%02d-%02d", day.year, day.month, day.day), "side": 0, "won": row.won,
+             "teams": [["name": "Sentinels", "score": try XCTUnwrap(row.team_score)],
+                       ["name": row.opponent.name, "score": try XCTUnwrap(row.opponent_score), "code": try XCTUnwrap(row.opponent.tag)]]]
         }
-        let details = WidgetMatchDetailsResponse(veto: [.init(team: "SEN", action: "pick", map: "Haven"), .init(team: "FNC", action: "pick", map: "Lotus"), .init(team: nil, action: "remains", map: "Ascent"), .init(team: nil, action: "remains", map: "Split")],
-            data: [map("Haven", [13, 8]), map("Lotus", [9, 13]), map("Ascent", [7, 5], live: true)],
-            teams: ownSecond != detailsOppositeOrder ? [opponent, own] : [own, opponent], event: .init(stage: "Upper final"),
-            current_map: .init(name: "Ascent", number: 3, scores: ownSecond != detailsOppositeOrder ? [5, 7] : [7, 5]))
-        return TeamWidgetMapper.content(profile: profile, match: match, details: details)
+        var payload: [String: Any] = ["team_id": "2", "name": "Sentinels", "code": "SEN", "rank": 4,
+                                      "region": "Americas", "region_rank": 1, "recent": history]
+        if live {
+            let own: [String: Any] = ["vlr_team_id": "2", "name": "Sentinels", "code": ownTag ?? "", "score": 1]
+            let opponent: [String: Any] = ["vlr_team_id": "1", "name": "FNATIC", "code": "FNC", "score": 1]
+            let maps: [[String: Any]] = [
+                ["number": 1, "name": "Haven", "status": "completed", "scores": ownSecond ? [8, 13] : [13, 8], "picked_by": ownSecond ? 1 : 0],
+                ["number": 2, "name": "Lotus", "status": "completed", "scores": ownSecond ? [13, 9] : [9, 13], "picked_by": ownSecond ? 0 : 1],
+                ["number": 3, "name": "Ascent", "status": "live", "scores": ownSecond ? [5, 7] : [7, 5], "decider": true],
+                ["number": 4, "name": "Split", "status": "upcoming", "scores": [], "decider": true],
+            ]
+            payload["live"] = ["vlr_match_id": "100", "status": "live", "side": ownSecond ? 1 : 0,
+                               "teams": ownSecond ? [opponent, own] : [own, opponent], "maps": maps,
+                               "tournament": "Masters London", "stage": "Upper final", "best_of": 3] as [String: Any]
+        }
+        let response = try JSONDecoder().decode(TeamResponse.self, from: JSONSerialization.data(withJSONObject: payload))
+        return try response.content(for: "2")
     }
 }
 
@@ -433,30 +467,26 @@ private actor TeamWidgetRequestRecorder {
     var paths: [String] = []
     var headers: [String] = []
     private var live = false
-    private var detailsFail = false
+    private var failed = false
 
     func setLive() { live = true }
-    func failDetails() { live = false; detailsFail = true }
+    func failRequest() { live = false; failed = true }
 
     func load(_ request: URLRequest) -> (Data, HTTPURLResponse) {
         let url = request.url!
         paths.append(url.path + (url.query.map { "?" + $0 } ?? ""))
         headers.append((request.value(forHTTPHeaderField: "Authorization") ?? "") + "|" + (request.value(forHTTPHeaderField: "app-name") ?? ""))
-        let json: String
-        if url.path.hasPrefix("/api/v2/rankings") {
-            json = """
-            {"team":{"id":"2","name":"Sentinels","tag":"SEN"},"rank":4,"region":"Americas","region_rank":1,"recent":[]}
-            """
-        } else if url.path.hasPrefix("/api/v1/favorites") {
-            json = """
-            [{"id":"100","event":"Masters","series":"Week 1–Quarterfinals","status":"\(live ? "live" : "upcoming")","team1":{"id":"2","name":"Sentinels","score":1},"team2":{"id":"1","name":"FNATIC","score":0}}]
-            """
-        } else {
-            json = """
-            {"total_maps":3,"map_count":5,"teams":[{"id":"1","name":"FNATIC","tag":"FNC","img":"https://example.test/fnatic.png"},{"id":"2","name":"Sentinels"}],"veto":[{"team":"SEN","action":"pick","map":"Ascent"}],"data":[{"map":"Ascent","live":true,"teams":[{"name":"Sentinels","score":7},{"name":"FNATIC","score":5}]}],"current_map":{"name":"Ascent","number":1,"scores":[5,7]},"event":{"stage":"Upper final"}}
-            """
-        }
-        return (Data(json.utf8), HTTPURLResponse(url: url, statusCode: detailsFail && url.path == "/api/v1/matches/100" ? 503 : 200, httpVersion: nil, headerFields: nil)!)
+        let json = """
+        {"team_id":"2","name":"Sentinels","code":"SEN","rank":4,"region":"Americas","region_rank":1,
+         "recent":[{"vlr_match_id":"99","status":"completed","side":1,"won":true,
+                    "teams":[{"name":"FNATIC","score":1},{"name":"Sentinels","score":2}]}],
+         "\(live ? "live" : "next")":{"id":"100","vlr_match_id":"555","tournament":"Masters","stage":"Upper final",
+            "best_of":3,"status":"\(live ? "live" : "upcoming")","side":1,
+            "teams":[{"vlr_team_id":"1","name":"FNATIC","code":"FNC","img":"https://example.test/fnatic.png","score":0},
+                     {"vlr_team_id":"2","name":"Sentinels","score":1}],
+            "maps":[{"number":1,"name":"Ascent","status":"live","scores":[5,7],"picked_by":1}]}}
+        """
+        return (Data(json.utf8), HTTPURLResponse(url: url, statusCode: failed ? 503 : 200, httpVersion: nil, headerFields: nil)!)
     }
 }
 

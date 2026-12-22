@@ -24,6 +24,7 @@ import dev.staticvar.vlr.domain.model.MatchFavoriteSource
 import dev.staticvar.vlr.domain.model.MatchPreview
 import dev.staticvar.vlr.domain.model.MatchStatus
 import dev.staticvar.vlr.domain.model.TeamPreview
+import dev.staticvar.vlr.domain.repository.AskResponse
 
 @PrismPreview
 @Composable
@@ -44,6 +45,7 @@ internal fun HomePreview(@PreviewParameter(PrismPreviewProvider::class) variant:
       ),
       onRefresh = {},
       onSettings = {},
+      onAsk = { AskResponse("Paper Rex") },
       onBrowseMatches = {},
       onBrowseEvents = {},
       onMatchSelected = {},

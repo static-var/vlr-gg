@@ -1,0 +1,27 @@
+<resources>
+    <string name="ask_table_rankings">Рейтинг</string>
+    <string name="ask_table_standings">Турнирная таблица</string>
+    <string name="ask_table_rank">#%1$d</string>
+    <string name="ask_table_wins">%1$d В</string>
+    <string name="ask_table_losses">%1$d П</string>
+    <string name="ask_table_points">%1$s очк.</string>
+    <string name="ask_table_rating_value">Рейтинг %1$s</string>
+    <string name="ask_table_map_diff">Разница карт %1$s</string>
+    <string name="ask_table_h2h">Личные встречи</string>
+    <string name="ask_table_played">Сыграно серий · %1$d</string>
+    <string name="ask_table_unscored">Без счёта · %1$d</string>
+    <string name="ask_table_prediction">Вероятность победы %1$s · %2$s %</string>
+    <string name="ask_table_stats">Статистика игрока</string>
+    <string name="ask_table_match">Открыть матч</string>
+    <string name="ask_table_player">Игрок</string>
+    <string name="ask_table_map">Карта</string>
+    <string name="ask_table_agent">Агент</string>
+    <string name="ask_table_acs">ACS</string>
+    <string name="ask_table_kills">K</string>
+    <string name="ask_table_deaths">D</string>
+    <string name="ask_table_assists">A</string>
+    <string name="ask_table_fk">Первые убийства</string>
+    <string name="ask_table_adr">ADR</string>
+    <string name="ask_table_kast">KAST</string>
+    <string name="ask_table_rating">Рейтинг</string>
+</resources>

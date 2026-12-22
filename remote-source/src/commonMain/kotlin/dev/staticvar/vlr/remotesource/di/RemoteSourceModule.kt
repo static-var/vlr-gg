@@ -5,6 +5,8 @@
 package dev.staticvar.vlr.remotesource.di
 
 import dev.staticvar.vlr.core.network.NetworkMonitor
+import dev.staticvar.vlr.remotesource.ask.AskDataSource
+import dev.staticvar.vlr.remotesource.ask.AskDataSourceImpl
 import dev.staticvar.vlr.remotesource.events.EventDataSource
 import dev.staticvar.vlr.remotesource.events.EventDataSourceImpl
 import dev.staticvar.vlr.remotesource.liveupdates.FavoriteLiveUpdateDataSource
@@ -70,6 +72,7 @@ fun remoteSourceModule(
   }
 
   // DataSources
+  single<AskDataSource> { AskDataSourceImpl(get(), get()) }
   single<FavoriteLiveUpdateDataSource> { FavoriteLiveUpdateDataSourceImpl(get()) }
   single<LiveActivityStartDataSource> { LiveActivityStartDataSourceImpl(get()) }
   single<MatchDataSource> { MatchDataSourceImpl(get()) }

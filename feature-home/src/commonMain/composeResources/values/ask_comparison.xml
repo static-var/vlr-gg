@@ -1,0 +1,13 @@
+<resources>
+    <string name="ask_compare_description">%1$s. %2$s %3$s. %4$s %5$s.</string>
+    <string name="ask_compare_kills">Kills</string>
+    <string name="ask_compare_deaths">Deaths</string>
+    <string name="ask_compare_assists">Assists</string>
+    <string name="ask_compare_acs">Avg. combat score</string>
+    <string name="ask_compare_adr">Damage per round</string>
+    <string name="ask_compare_wins">Wins</string>
+    <string name="ask_compare_losses">Losses</string>
+    <string name="ask_compare_points">Points</string>
+    <string name="ask_compare_win_rate">Win rate</string>
+    <string name="ask_compare_score">Score</string>
+</resources>

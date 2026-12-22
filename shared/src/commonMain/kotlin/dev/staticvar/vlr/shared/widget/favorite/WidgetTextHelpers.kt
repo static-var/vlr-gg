@@ -6,6 +6,11 @@ package dev.staticvar.vlr.shared.widget.favorite
 
 import kotlinx.datetime.LocalDate
 
+internal val widgetId = Regex("[1-9][0-9]{0,9}")
+
+// A null child action leaves the widget's team or event action in effect.
+internal fun matchTap(id: String): WidgetTap.Match? = id.takeIf(widgetId::matches)?.let(WidgetTap::Match)
+
 internal fun meaningfulText(value: String?): String? = value?.trim()?.takeUnless {
   it.isEmpty() || it == "-" || it.equals("TBD", ignoreCase = true)
 }

@@ -1,4 +1,19 @@
 <resources>
+    <string name="ask_hidden">Résultats masqués. Appuyez sur le bouton anti-spoiler pour les afficher.</string>
+    <string name="ask_title">Demander</string>
+    <string name="ask_demo">Essayer la démo A2UI</string>
+    <string name="ask_demo_title">Démo A2UI · Match d’exemple</string>
+    <string name="ask_hint">Posez une question sur une équipe, un joueur, un match ou un événement</string>
+    <string name="ask_example">Qui joue dans l’équipe Paper Rex ?</string>
+    <string name="ask_loading">Recherche de la réponse…</string>
+    <string name="ask_error">Impossible d’obtenir une réponse. Réessayez.</string>
+    <string name="ask_rate_limit">Trop de questions. Patientez un instant et réessayez.</string>
+    <string name="ask_close">Fermer</string>
+    <string name="ask_retry">Réessayer</string>
+    <string name="ask_new">Nouvelle question</string>
+    <string name="ask_send">Envoyer</string>
+    <string name="ask_limit">Utilisez au maximum 2 000 caractères.</string>
+    <string name="ask_stat_unavailable">Indisponible</string>
     <string name="browse_events">Parcourir les événements</string>
     <string name="browse_matches">Parcourir les matchs</string>
     <string name="events">Événements</string>

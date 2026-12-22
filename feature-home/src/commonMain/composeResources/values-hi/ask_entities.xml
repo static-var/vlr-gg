@@ -1,0 +1,9 @@
+<resources>
+    <string name="ask_current_roster">मौजूदा टीम</string>
+    <string name="ask_lineup">मैच के खिलाड़ी</string>
+    <string name="ask_world_rank">विश्व रैंक %1$d</string>
+    <string name="ask_region_rank">क्षेत्रीय रैंक %1$d</string>
+    <string name="ask_record">%1$s जीत · %2$s हार</string>
+    <string name="ask_rounds">राउंड</string>
+    <string name="ask_event">इवेंट</string>
+</resources>

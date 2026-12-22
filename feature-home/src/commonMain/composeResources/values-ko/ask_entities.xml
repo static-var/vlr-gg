@@ -1,0 +1,9 @@
+<resources>
+    <string name="ask_current_roster">현재 선수 명단</string>
+    <string name="ask_lineup">경기 출전 명단</string>
+    <string name="ask_world_rank">세계 %1$d위</string>
+    <string name="ask_region_rank">지역 %1$d위</string>
+    <string name="ask_record">%1$s승 · %2$s패</string>
+    <string name="ask_rounds">라운드</string>
+    <string name="ask_event">대회</string>
+</resources>

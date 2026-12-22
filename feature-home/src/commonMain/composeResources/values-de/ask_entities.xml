@@ -1,0 +1,9 @@
+<resources>
+    <string name="ask_current_roster">Aktueller Kader</string>
+    <string name="ask_lineup">Spielaufstellung</string>
+    <string name="ask_world_rank">Weltweit Nr. %1$d</string>
+    <string name="ask_region_rank">Regional Nr. %1$d</string>
+    <string name="ask_record">%1$s S · %2$s N</string>
+    <string name="ask_rounds">Runden</string>
+    <string name="ask_event">Turnier</string>
+</resources>

@@ -127,10 +127,13 @@ internal object EventWidgetRules {
         list(match.fixture.id, ListHeading.Today),
       )
     }
-    val last = data.matches.filter {
+    val completed = data.matches.filter {
       it.phase is EventMatchPhase.Completed
-    }.sortedWith(chronological).lastOrNull()?.let(::victory)
+    }.sortedWith(chronological)
     if (phase == EventPhase.Finished) {
+      val last = completed.lastOrNull {
+        it.fixture.start != null || it.fixture.floatingCalendarDay != null || victory(it) != null
+      }?.let(::victory)
       val champion = data.prizes.firstOrNull { it.position.trim().equals("1st", true) }?.team ?: last?.winner
       val hero = champion?.let { EventFinish.Champion(it, last?.takeIf { result -> sameTeam(result.winner, it) }) }
         ?: EventFinish.Unconfirmed(EventEnded(data.event.dates.endInclusive?.date, data.event.prizePool))
@@ -155,6 +158,9 @@ internal object EventWidgetRules {
         },
         list(null, ListHeading.Earlier),
       )
+    val last = completed.asReversed().firstNotNullOfOrNull { match ->
+      victory(match)?.takeIf { it.scheduledStart != null }
+    }
     val start = last?.scheduledStart
     val nextStart = next.start
     if (last != null && start != null && nextStart != null && now >= start && now - start < 43200.seconds &&

@@ -35,7 +35,7 @@ internal fun MatchPreviewItemPreview(@PreviewParameter(PrismPreviewProvider::cla
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       MatchPreviewItem(matchPreview = sampleMatchPreview(status = MatchStatus.LIVE, isFavorite = true))
-      MatchPreviewItem(matchPreview = sampleMatchPreview(status = MatchStatus.UPCOMING))
+      MatchPreviewSheetItem(matchPreview = sampleMatchPreview(status = MatchStatus.LIVE), onClick = {})
       MatchPreviewItem(matchPreview = sampleMatchPreview(status = MatchStatus.COMPLETED, isFavorite = true))
       MatchPreviewItem(matchPreview = sampleMatchPreview(status = MatchStatus.UPCOMING))
     }

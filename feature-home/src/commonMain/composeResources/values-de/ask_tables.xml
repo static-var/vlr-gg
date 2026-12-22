@@ -1,0 +1,27 @@
+<resources>
+    <string name="ask_table_rankings">Rangliste</string>
+    <string name="ask_table_standings">Tabelle</string>
+    <string name="ask_table_rank">#%1$d</string>
+    <string name="ask_table_wins">%1$d S</string>
+    <string name="ask_table_losses">%1$d N</string>
+    <string name="ask_table_points">%1$s Pkt.</string>
+    <string name="ask_table_rating_value">Bewertung %1$s</string>
+    <string name="ask_table_map_diff">Kartendifferenz %1$s</string>
+    <string name="ask_table_h2h">Direkter Vergleich</string>
+    <string name="ask_table_played">Gespielte Serien · %1$d</string>
+    <string name="ask_table_unscored">Ohne Ergebnis · %1$d</string>
+    <string name="ask_table_prediction">Siegchance für %1$s · %2$s %</string>
+    <string name="ask_table_stats">Spielerstatistiken</string>
+    <string name="ask_table_match">Match öffnen</string>
+    <string name="ask_table_player">Spieler</string>
+    <string name="ask_table_map">Karte</string>
+    <string name="ask_table_agent">Agent</string>
+    <string name="ask_table_acs">ACS</string>
+    <string name="ask_table_kills">K</string>
+    <string name="ask_table_deaths">D</string>
+    <string name="ask_table_assists">A</string>
+    <string name="ask_table_fk">Erste Kills</string>
+    <string name="ask_table_adr">ADR</string>
+    <string name="ask_table_kast">KAST</string>
+    <string name="ask_table_rating">Bewertung</string>
+</resources>

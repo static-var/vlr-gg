@@ -688,7 +688,7 @@ class EventWidgetTextTest {
   }
 
   private fun fixture(
-    id: String = "match",
+    id: String = "100",
     offset: Long? = 3600,
     round: String = "Grand Final",
     participants: WidgetMatchPair = pair,
