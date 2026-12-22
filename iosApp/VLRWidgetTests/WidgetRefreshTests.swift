@@ -568,12 +568,16 @@ final class WidgetRefreshTests: XCTestCase {
         guard case .completed(let final, _) = LockScreenMatchState.make(snapshot: replacement.snapshot, now: now)
         else { return XCTFail("Expected a retained final") }
         XCTAssertEqual(final.id, "47")
-        XCTAssertTrue(repository.store(try XCTUnwrap(fallback), for: source, completedIDs: ["42"], partial: partial))
+        XCTAssertTrue(repository.store(cached, for: source))
+        let waiting = await coordinator.refresh(repository: repository, service: service, now: deadline.addingTimeInterval(-1))
+        XCTAssertEqual(waiting.snapshot?.results, partial?.results)
+        XCTAssertGreaterThan(try XCTUnwrap(waiting.snapshot).refreshDate, deadline)
         let failedRequests = RequestRecorder(responses: [:])
         let offline = WidgetRefreshService(api: failedRequests.client(), lockScreen: true)
         let retry = await coordinator.refresh(repository: repository, service: offline, now: deadline)
         XCTAssertEqual(failedRequests.requestPaths.last, favoriteMatchesPath)
-        XCTAssertEqual(retry.snapshot, partial)
+        XCTAssertEqual(retry.snapshot, waiting.snapshot)
+        XCTAssertTrue(repository.store(try XCTUnwrap(fallback), for: source, completedIDs: ["42"], partial: partial))
         XCTAssertEqual(repository.loadBestSnapshot()?.matches, [])
         let stale = RequestRecorder(responses: [
             "/api/v1/widgets/events/77": .ok(#"{"event_id":"77","name":"Cup","status":"ongoing","live":[{"vlr_match_id":"42","status":"live","teams":[]} ]}"#)

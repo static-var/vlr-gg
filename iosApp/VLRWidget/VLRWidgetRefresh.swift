@@ -234,7 +234,7 @@ actor WidgetRefreshCoordinator {
             retries[key] = accepted
             if accepted.deadline > now { return retryOutcome(accepted, now: now) }
         }
-        if memory == nil, let envelope, priorPartial == nil, envelope.needsRefresh != true, cached.refreshDate > now {
+        if previous == nil, let envelope, priorPartial == nil, envelope.needsRefresh != true, cached.refreshDate > now {
             return .available(snapshot: cached, refreshAfter: cached.refreshDate)
         }
         retries[key] = nil
