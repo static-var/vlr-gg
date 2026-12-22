@@ -273,15 +273,20 @@ struct WidgetRefreshService {
             )
             candidates = remote.compactMap { $0.widgetMatch(lockScreen: lockScreen) }
         }
-        var seen = Set<String>()
-        if lockScreen {
-            candidates = candidates.sorted { $0.feedPriority > $1.feedPriority }
-        }
-        let unique = candidates.filter { seen.insert($0.id).inserted }
         let matches: [UpcomingMatch]
         if lockScreen {
-            matches = unique.filter { match in
+            let eligible = candidates.filter { match in
                 validWidgetID(match.id) && (match.status != .upcoming || (match.startTime ?? .distantFuture) > now)
+            }
+            matches = Dictionary(grouping: eligible, by: \.id).values.compactMap { rows -> UpcomingMatch? in
+                guard var best = rows.max(by: { $0.feedPriority < $1.feedPriority }) else { return nil }
+                if best.status == .completed, best.startTime == nil {
+                    best.startTimeEpochMillis = rows.compactMap { row in
+                        guard let start = row.startTime, start <= now else { return nil }
+                        return row.startTimeEpochMillis
+                    }.max()
+                }
+                return best
             }.sorted { left, right in
                 if left.status != right.status {
                     return left.status == .live || right.status == .upcoming
@@ -292,7 +297,8 @@ struct WidgetRefreshService {
                 return left.id < right.id
             }
         } else {
-            matches = unique
+            var seen = Set<String>()
+            matches = candidates.filter { seen.insert($0.id).inserted }
         }
         let results = matches
             .filter { $0.status == .completed }

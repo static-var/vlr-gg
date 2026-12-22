@@ -178,7 +178,7 @@ struct UpcomingMatch: Codable, Equatable, Identifiable {
     let event: String
     let team1: String
     let team2: String
-    let startTimeEpochMillis: Int64?
+    var startTimeEpochMillis: Int64?
     let status: WidgetMatchStatus
     let score1: Int?
     let score2: Int?

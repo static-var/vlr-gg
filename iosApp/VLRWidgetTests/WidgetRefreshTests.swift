@@ -453,20 +453,26 @@ final class WidgetRefreshTests: XCTestCase {
         let recorder = RequestRecorder(responses: [
             "/api/v1/widgets/events/77": .ok("""
                 {"event_id":"77","name":"Cup","status":"ongoing","live":[
-                    {"vlr_match_id":"42","status":"live","teams":[]},
+                    {"vlr_match_id":"42","status":"live","start_time":"2027-01-15T15:00:00Z","teams":[]},
                     {"vlr_match_id":"43","status":"live","teams":[{"name":"Alpha","score":0},{"score":0}]},
                     {"vlr_match_id":"43","status":"live","teams":[{"name":"Alpha"},{"name":"Beta"}]},
                     {"vlr_match_id":"43","status":"live","teams":[{"name":"Alpha","score":1},{"name":"Beta","score":0}]},
                     {"vlr_match_id":"43","status":"live","start_time":"2027-01-15T16:00:00Z","teams":[{"name":"Alpha","score":1},{"name":"Beta","score":0}]}
+                ],"upcoming":[
+                    {"vlr_match_id":"44","status":"upcoming","start_time":"2027-01-15T15:00:00Z","teams":[]},
+                    {"vlr_match_id":"44","status":"upcoming","start_time":"2027-01-15T17:00:00Z","teams":[]}
                 ],"recent":[{"vlr_match_id":"42","status":"completed","teams":[{"name":"Alpha","score":-1},{"name":"Beta","score":2}]}]}
                 """)
         ])
         let source = snapshot(favorites: .init(matchIds: [], teamIds: [], eventIds: ["77"], playerIds: []))
-        let refreshed = try await WidgetRefreshService(api: recorder.client(), lockScreen: true).refresh(source: source)
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-01-15T16:00:00Z"))
+        let refreshed = try await WidgetRefreshService(api: recorder.client(), lockScreen: true).refresh(source: source, now: now)
+        XCTAssertEqual(refreshed.results.first?.startTime, now.addingTimeInterval(-3600))
+        XCTAssertEqual(refreshed.matches.last?.startTime, now.addingTimeInterval(3600))
         XCTAssertEqual(refreshed.results.map(\.id), ["42"])
         XCTAssertNil(refreshed.results.first?.score1)
         XCTAssertEqual(refreshed.results.first?.score2, 2)
-        XCTAssertEqual(refreshed.matches.map(\.id), ["43"])
+        XCTAssertEqual(refreshed.matches.map(\.id), ["43", "44"])
         XCTAssertEqual(refreshed.matches.first?.team2, "Beta")
         XCTAssertEqual(refreshed.matches.first?.score1, 1)
         XCTAssertNotNil(refreshed.matches.first?.startTime)
