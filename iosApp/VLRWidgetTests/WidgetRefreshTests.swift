@@ -557,7 +557,16 @@ final class WidgetRefreshTests: XCTestCase {
         let offline = WidgetRefreshService(api: RequestRecorder(responses: [:]).client(), lockScreen: true)
         let retry = await coordinator.refresh(repository: repository, service: offline, now: deadline)
         XCTAssertEqual(retry.snapshot, partial)
-        XCTAssertEqual(repository.loadBestSnapshot(), cached)
+        XCTAssertEqual(repository.loadBestSnapshot()?.matches, [])
+        let stale = RequestRecorder(responses: [
+            "/api/v1/widgets/events/77": .ok(#"{"event_id":"77","name":"Cup","status":"ongoing","live":[{"vlr_match_id":"42","status":"live","teams":[]} ]}"#)
+        ])
+        let conflict = await coordinator.refresh(
+            repository: repository, service: WidgetRefreshService(api: stale.client(), lockScreen: true),
+            now: deadline.addingTimeInterval(300)
+        )
+        XCTAssertEqual(conflict.snapshot?.matches, [])
+        XCTAssertEqual(conflict.snapshot?.results, partial?.results)
     }
 
     func testPartialRefreshFallsBackToCacheAtKickoffBeforeRetry() async throws {
@@ -585,7 +594,7 @@ final class WidgetRefreshTests: XCTestCase {
         XCTAssertEqual(deadline, now.addingTimeInterval(300))
         XCTAssertEqual(partial?.matches.map(\.id), ["43"])
         XCTAssertEqual(partial?.savedAtEpochMillis, cached.savedAtEpochMillis)
-        XCTAssertEqual(repository.loadBestSnapshot(), original)
+        XCTAssertEqual(repository.loadBestSnapshot(), cached)
         XCTAssertEqual(recorder.requestPaths.last, favoriteMatchesPath)
         let second = await coordinator.refresh(repository: repository, service: service, now: now.addingTimeInterval(60))
         XCTAssertEqual(second, first)
@@ -607,7 +616,9 @@ final class WidgetRefreshTests: XCTestCase {
         let throttled = await coordinator.refresh(repository: repository, service: service, now: deadline.addingTimeInterval(1))
         XCTAssertEqual(throttled, failed)
         XCTAssertEqual(recorder.requestPaths.count, 6)
-        XCTAssertEqual(repository.loadBestSnapshot(), original)
+        let restarted = await WidgetRefreshCoordinator().refresh(repository: repository, service: service, now: deadline)
+        XCTAssertEqual(restarted.snapshot, cached)
+        XCTAssertEqual(repository.loadBestSnapshot(), cached)
     }
 
     private func snapshot(

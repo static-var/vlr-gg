@@ -96,22 +96,28 @@ struct WidgetSnapshotRepository {
         return envelope.snapshot.usingConfiguration(from: source)
     }
 
+    func completedIDs(for source: UpcomingMatchesSnapshot) -> Set<String> {
+        guard let cache = decode(RefreshedSnapshotEnvelope.self, from: refreshedURL),
+              cache.sourceSignature == source.sourceSignature else { return [] }
+        return cache.completedIDs ?? []
+    }
+
     @discardableResult
-    func store(_ refreshed: UpcomingMatchesSnapshot, for source: UpcomingMatchesSnapshot) -> Bool {
+    func store(_ refreshed: UpcomingMatchesSnapshot, for source: UpcomingMatchesSnapshot, completedIDs: Set<String>? = nil) -> Bool {
         guard let sourceURL, let refreshedURL else { return false }
         var failure: NSError?
         var stored = false
         NSFileCoordinator().coordinate(readingItemAt: sourceURL, options: [], error: &failure) { url in
             guard decode(UpcomingMatchesSnapshot.self, from: url)?.sourceSignature == source.sourceSignature else { return }
-            stored = write(refreshed, for: source, to: refreshedURL)
+            stored = write(refreshed, for: source, to: refreshedURL, completedIDs: completedIDs)
         }
         return stored
     }
 
-    private func write(_ refreshed: UpcomingMatchesSnapshot, for source: UpcomingMatchesSnapshot, to refreshedURL: URL) -> Bool {
+    private func write(_ refreshed: UpcomingMatchesSnapshot, for source: UpcomingMatchesSnapshot, to refreshedURL: URL, completedIDs: Set<String>?) -> Bool {
         do {
             let envelope = RefreshedSnapshotEnvelope(
-                sourceSignature: source.sourceSignature,
+                completedIDs: completedIDs, sourceSignature: source.sourceSignature,
                 snapshot: refreshed.usingConfiguration(from: source)
             )
             let encoder = JSONEncoder()
@@ -149,7 +155,7 @@ enum WidgetRefreshOutcome: Equatable {
 }
 
 private struct PartialRefresh: Error {
-    let updatedIDs: Set<String>
+    let completedIDs: Set<String>
     let snapshot: UpcomingMatchesSnapshot
 }
 
@@ -221,8 +227,10 @@ actor WidgetRefreshCoordinator {
                     return .retry(snapshot: repository.loadBestSnapshot(), refreshAfter: retryAfter)
                 }
                 let update = error as? PartialRefresh
-                let updated = update?.updatedIDs ?? []
                 var partial = update?.snapshot
+                let finals = repository.completedIDs(for: source).union(update?.completedIDs ?? [])
+                partial?.matches.removeAll { finals.contains($0.id) }
+                let updated = Set(partial?.matches.map(\.id) ?? []).union(update?.completedIDs ?? [])
                 if var retained = previous?.partial {
                     retained.matches.removeAll { updated.contains($0.id) }
                     retained.results.removeAll { updated.contains($0.id) }
@@ -240,6 +248,12 @@ actor WidgetRefreshCoordinator {
                 let retry = Retry(
                     deadline: retryAfter, partial: partial, superseded: (previous?.superseded ?? []).union(updated)
                 )
+                if update != nil {
+                    var filtered = cached
+                    filtered.matches.removeAll { retry.superseded.contains($0.id) }
+                    filtered.results.removeAll { retry.superseded.contains($0.id) }
+                    repository.store(filtered, for: source, completedIDs: finals)
+                }
                 self.retries[key] = retry
                 return self.retryOutcome(retry, cached: cached, now: now)
             }
@@ -389,7 +403,8 @@ struct WidgetRefreshService {
         if aggregateFailure != nil {
             var partial = updated
             partial.savedAtEpochMillis = source.savedAtEpochMillis
-            throw PartialRefresh(updatedIDs: Set(matches.map(\.id)), snapshot: partial)
+            let finals = Set(matches.filter { $0.status == .completed }.map(\.id))
+            throw PartialRefresh(completedIDs: finals, snapshot: partial)
         }
         return updated
     }

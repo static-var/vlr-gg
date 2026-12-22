@@ -284,6 +284,7 @@ struct WidgetTheme: Codable, Equatable {
 }
 
 struct RefreshedSnapshotEnvelope: Codable, Equatable {
+    var completedIDs: Set<String>? = nil
     let sourceSignature: String
     let snapshot: UpcomingMatchesSnapshot
 }
