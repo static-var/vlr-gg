@@ -187,7 +187,7 @@ actor WidgetRefreshCoordinator {
         }
         let envelope = repository.loadEnvelope(for: source)
         let refreshed = envelope?.snapshot.usingConfiguration(from: source)
-        if let refreshed, envelope?.partial == nil, refreshed.refreshDate > now {
+        if let refreshed, envelope?.partial == nil, envelope?.needsRefresh != true, refreshed.refreshDate > now {
             return .available(snapshot: refreshed, refreshAfter: refreshed.refreshDate)
         }
         return await refresh(repository: repository, service: service, source: source, cached: refreshed ?? source, envelope: envelope, now: now)

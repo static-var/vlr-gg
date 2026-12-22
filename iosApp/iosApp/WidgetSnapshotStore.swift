@@ -60,14 +60,29 @@ enum WidgetSnapshotStore {
                cache.snapshot.savedAtEpochMillis >= configuration.savedAtEpochMillis ||
                 (name == VLRWidgetContract.lockScreenRefreshFilename && cache.completedIDs?.isEmpty == false) {
                 var fallback = cache.snapshot.usingConfiguration(from: configuration)
-                if fallback.savedAtEpochMillis < configuration.savedAtEpochMillis {
+                let replaced = fallback.savedAtEpochMillis < configuration.savedAtEpochMillis
+                if replaced {
                     fallback = configuration
                     let finals = cache.completedIDs ?? []
                     fallback.matches.removeAll { finals.contains($0.id) }
                 }
+                let restore = !configuration.spoilersHidden && (previous.spoilersHidden || cache.needsRefresh == true)
+                var partial = cache.partial?.usingConfiguration(from: configuration)
+                if restore {
+                    func visible(_ row: UpcomingMatch) -> UpcomingMatch {
+                        guard let scored = configuration.matches.first(where: {
+                            $0.id == row.id && $0.status == row.status && $0.team1 == row.team1 && $0.team2 == row.team2 &&
+                                $0.score1 != nil && $0.score2 != nil
+                        }) else { return row }
+                        return row.withScores(from: scored)
+                    }
+                    fallback.matches = fallback.matches.map(visible)
+                    if let matches = partial?.matches { partial?.matches = matches.map(visible) }
+                }
                 let updated = RefreshedSnapshotEnvelope(
+                    needsRefresh: replaced || restore || cache.needsRefresh == true,
                     completedIDs: cache.completedIDs,
-                    partial: cache.partial?.usingConfiguration(from: configuration),
+                    partial: partial,
                     sourceSignature: configuration.sourceSignature,
                     snapshot: fallback
                 )

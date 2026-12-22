@@ -114,12 +114,26 @@ final class SiriActionsTests: XCTestCase {
         let restored = try JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: Data(contentsOf: caches[1]))
         XCTAssertEqual(restored.sourceSignature, visible.sourceSignature)
         XCTAssertEqual(restored.completedIDs, ["99"])
+        XCTAssertEqual(restored.needsRefresh, true)
+        XCTAssertEqual(restored.snapshot.matches.first?.score1, 13)
+        XCTAssertEqual(restored.partial?.matches.first?.score2, 7)
         XCTAssertEqual(restored.partial?.results.first?.id, "99")
         XCTAssertNil(restored.partial?.results.first?.score1)
         try await WidgetSnapshotStore.setSpoilersHidden(true, matchesJSON: matchesJSON, snapshotURL: url)
         let again = try JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: Data(contentsOf: caches[1]))
         XCTAssertEqual(again.snapshot.results.first?.id, "99")
         XCTAssertNil(again.snapshot.results.first?.score1)
+
+        try data.write(to: url)
+        var full = envelope
+        full.partial = nil
+        try JSONEncoder().encode(full).write(to: caches[1])
+        var newer = hidden
+        newer.savedAtEpochMillis = 789
+        try WidgetSnapshotStore.write(JSONEncoder().encode(newer), to: url, configuration: newer)
+        let fallback = try JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: Data(contentsOf: caches[1]))
+        XCTAssertEqual(fallback.needsRefresh, true)
+        XCTAssertNil(fallback.partial)
 
         for publishFirst in [true, false] {
             try data.write(to: url)

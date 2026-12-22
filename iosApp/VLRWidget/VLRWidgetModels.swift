@@ -243,7 +243,9 @@ struct UpcomingMatch: Codable, Equatable, Identifiable {
         team2Tag = try container.decodeIfPresent(String.self, forKey: .team2Tag)
     }
 
-    func withoutScores() -> UpcomingMatch {
+    func withoutScores() -> UpcomingMatch { withScores(from: nil) }
+
+    func withScores(from source: UpcomingMatch?) -> UpcomingMatch {
         UpcomingMatch(
             id: id,
             event: event,
@@ -251,8 +253,8 @@ struct UpcomingMatch: Codable, Equatable, Identifiable {
             team2: team2,
             startTimeEpochMillis: startTimeEpochMillis,
             status: status,
-            score1: nil,
-            score2: nil,
+            score1: source?.score1,
+            score2: source?.score2,
             format: format,
             stage: stage,
             team1Id: team1Id,
@@ -284,6 +286,7 @@ struct WidgetTheme: Codable, Equatable {
 }
 
 struct RefreshedSnapshotEnvelope: Codable, Equatable {
+    var needsRefresh: Bool? = nil
     var completedIDs: Set<String>? = nil
     var partial: UpcomingMatchesSnapshot? = nil
     let sourceSignature: String
