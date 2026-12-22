@@ -372,6 +372,47 @@ final class WidgetRefreshTests: XCTestCase {
         XCTAssertNil(loaded.matches[0].score2)
     }
 
+    func testLockScreenCombinesWidgetFeedsAndKeepsScoresPrivate() async throws {
+        let teams = #"[{"name":"Alpha","vlr_team_id":"88","score":1},{"name":"Beta","score":0}]"#
+        let live = #"{"vlr_match_id":"42","side":0,"status":"live","teams":\#(teams),"best_of":3}"#
+        let next = #"{"vlr_match_id":"43","status":"tbd","teams":[],"start_time":"2027-01-15T16:00:00Z"}"#
+        let result = #"{"vlr_match_id":"44","status":"completed","teams":\#(teams),"start_time":"2027-01-14T16:00:00Z"}"#
+        let recorder = RequestRecorder(responses: [
+            "/api/v1/widgets/teams/88": .ok(#"{"team_id":"88","name":"Alpha","live":\#(live)}"#),
+            "/api/v1/widgets/events/77": .ok(#"{"event_id":"77","name":"Cup","status":"ongoing","live":[\#(live)],"upcoming":[\#(next)],"recent":[\#(result)]}"#)
+        ])
+        let source = snapshot(
+            favorites: .init(matchIds: [], teamIds: ["88", "88"], eventIds: ["77"], playerIds: []),
+            spoilersHidden: true
+        )
+        let refreshed = try await WidgetRefreshService(api: recorder.client(authorization: "Bearer key"), lockScreen: true)
+            .refresh(source: source, now: Date(timeIntervalSince1970: 1_799_000_000))
+        XCTAssertEqual(refreshed.matches.last?.team2, "TBD")
+        XCTAssertEqual(recorder.requestPaths.sorted(), ["/api/v1/widgets/events/77", "/api/v1/widgets/teams/88"])
+        XCTAssertTrue(recorder.requestQueries.allSatisfy { $0 == nil })
+        XCTAssertEqual(recorder.authorizationValues, ["Bearer key"])
+        XCTAssertEqual(refreshed.matches.map(\.id), ["42", "43"])
+        XCTAssertEqual(refreshed.results.map(\.id), ["44"])
+        XCTAssertNil(refreshed.matches.first?.score1)
+        XCTAssertNil(refreshed.results.first?.score1)
+    }
+
+    func testLockScreenFallsBackToAggregateForUnsupportedFavoritesOrWrongEntity() async throws {
+        for ids in [
+            WidgetFavoriteIDs(matchIds: [], teamIds: ["88"], eventIds: [], playerIds: []),
+            WidgetFavoriteIDs(matchIds: [], teamIds: ["88"], eventIds: [], playerIds: ["9"]),
+            WidgetFavoriteIDs(matchIds: [], teamIds: ["1","2","3","4","5"], eventIds: [], playerIds: [])
+        ] {
+            let recorder = RequestRecorder(responses: [
+                "/api/v1/widgets/teams/88": .ok(#"{"team_id":"89","name":"Other"}"#),
+                favoriteMatchesPath: .ok("[]")
+            ])
+            _ = try await WidgetRefreshService(api: recorder.client(), lockScreen: true).refresh(source: snapshot(favorites: ids))
+            XCTAssertEqual(recorder.requestPaths, ids.playerIds.isEmpty && ids.teamIds.count == 1
+                ? ["/api/v1/widgets/teams/88", favoriteMatchesPath] : [favoriteMatchesPath])
+        }
+    }
+
     private func snapshot(
         savedAtEpochMillis: Int64 = 1,
         favorites: WidgetFavoriteIDs,
