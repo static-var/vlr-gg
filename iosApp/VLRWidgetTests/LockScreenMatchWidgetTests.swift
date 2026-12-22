@@ -76,9 +76,15 @@ final class LockScreenMatchWidgetTests: XCTestCase {
         let source = snapshot(matches: [upcoming(in: 60), upcoming(in: 7200)], results: [completed(hoursAgo: 23)])
         let timeline = LockScreenMatchProvider.timeline(snapshot: source, now: now, refreshDate: .distantFuture)
         XCTAssertEqual(timeline.entries.map(\.date), [0, 60, 3600, 7200].map { now.addingTimeInterval($0) })
+        XCTAssertEqual(timeline.entries.first?.snapshot, source)
+        for entry in timeline.entries.dropFirst() {
+            XCTAssertEqual(entry.snapshot?.spoilersHidden, true)
+            XCTAssertEqual(entry.snapshot?.matches, source.matches.map { $0.withoutScores() })
+            XCTAssertEqual(entry.snapshot?.results, source.results.map { $0.withoutScores() })
+        }
         XCTAssertEqual(timeline.entries.map { LockScreenMatchState.make(snapshot: $0.snapshot, now: $0.date) }, [
             .completed(completed(hoursAgo: 23), next: upcoming(in: 60)),
-            .completed(completed(hoursAgo: 23), next: upcoming(in: 7200)),
+            .completed(completed(hoursAgo: 23).withoutScores(), next: upcoming(in: 7200)),
             .upcoming(upcoming(in: 7200)),
             .noMatches
         ])

@@ -53,9 +53,14 @@ struct LockScreenMatchProvider: TimelineProvider {
 
     static func timeline(snapshot: UpcomingMatchesSnapshot?, now: Date, refreshDate: Date) -> Timeline<LockScreenMatchEntry> {
         var entries = [LockScreenMatchEntry(date: now, snapshot: snapshot)]
+        let future = snapshot.map { source in
+            var hidden = source
+            hidden.spoilersHidden = true
+            return source.usingConfiguration(from: hidden)
+        }
         var date = now
         while let next = LockScreenMatchState.make(snapshot: snapshot, now: date).expiry(now: date), next > date {
-            entries.append(LockScreenMatchEntry(date: next, snapshot: snapshot))
+            entries.append(LockScreenMatchEntry(date: next, snapshot: future))
             date = next
         }
         let expiry = entries.dropFirst().first?.date ?? .distantFuture
