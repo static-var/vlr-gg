@@ -55,6 +55,14 @@ final class LockScreenMatchWidgetTests: XCTestCase {
         XCTAssertEqual(LockScreenMatchState.make(snapshot: snapshot(), now: now), .noMatches)
     }
 
+    func testCompletedCardExpiresAtEarlierOfNextKickoffAndResultDeadline() {
+        let result = completed(hoursAgo: 23)
+        for (kickoff, expected) in [(600, 600), (7_200, 3_600), (0, 3_600)] {
+            let state = LockScreenMatchState.completed(result, next: upcoming(in: TimeInterval(kickoff)))
+            XCTAssertEqual(state.expiry(now: now), now.addingTimeInterval(TimeInterval(expected)))
+        }
+    }
+
     func testExpiryIsResultDeadlineOrKickoff() {
         XCTAssertEqual(
             LockScreenMatchState.completed(completed(hoursAgo: 3), next: nil).expiry(now: now),

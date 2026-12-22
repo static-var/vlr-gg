@@ -32,8 +32,10 @@ enum LockScreenMatchState: Equatable {
     /// The next date at which the state itself changes without new data: a completed result expiring, or an upcoming kickoff.
     func expiry(now: Date) -> Date? {
         switch self {
-        case .completed(let result, _):
-            return result.startTime?.addingTimeInterval(Self.completedWindow)
+        case .completed(let result, let next):
+            let deadline = result.startTime?.addingTimeInterval(Self.completedWindow)
+            guard let kickoff = next?.startTime, kickoff > now else { return deadline }
+            return min(deadline ?? kickoff, kickoff)
         case .upcoming(let match):
             guard let start = match.startTime, start > now else { return nil }
             return start
