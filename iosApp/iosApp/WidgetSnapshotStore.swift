@@ -58,7 +58,8 @@ enum WidgetSnapshotStore {
                let cache = try? JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: data),
                cache.sourceSignature == previous.sourceSignature || cache.sourceSignature == configuration.sourceSignature,
                cache.snapshot.savedAtEpochMillis >= configuration.savedAtEpochMillis ||
-                (name == VLRWidgetContract.lockScreenRefreshFilename && cache.completedIDs?.isEmpty == false) {
+                (name == VLRWidgetContract.lockScreenRefreshFilename &&
+                    (cache.partial != nil || cache.completedIDs?.isEmpty == false)) {
                 var fallback = cache.snapshot.usingConfiguration(from: configuration)
                 let replaced = fallback.savedAtEpochMillis < configuration.savedAtEpochMillis
                 if replaced {
@@ -73,12 +74,19 @@ enum WidgetSnapshotStore {
                     retained.retainFinals(from: fallback, ids: confirmed)
                     for row in fallback.matches {
                         if let index = retained.matches.firstIndex(where: { $0.id == row.id }) {
-                            if row.status != .live || retained.matches[index].status != .live {
+                            if retained.matches[index].status != .live {
                                 retained.matches[index] = row
                             }
                         } else {
                             retained.matches.append(row)
                         }
+                    }
+                    retained.matches.sort { left, right in
+                        if left.status != right.status { return left.status == .live }
+                        if left.startTime != right.startTime {
+                            return (left.startTime ?? .distantFuture) < (right.startTime ?? .distantFuture)
+                        }
+                        return left.id < right.id
                     }
                     partial = retained
                 }

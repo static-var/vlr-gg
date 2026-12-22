@@ -166,6 +166,30 @@ final class SiriActionsTests: XCTestCase {
         XCTAssertTrue(finished.partial?.results.contains { $0.id == "42" } == true)
         XCTAssertEqual(finished.needsRefresh, true)
 
+        func upcoming(_ id: String, _ kickoff: Int64) -> VLR.UpcomingMatch {
+            VLR.UpcomingMatch(
+                id: id, event: "Cup", team1: "Alpha", team2: "Bravo", startTimeEpochMillis: kickoff,
+                status: .upcoming, score1: nil, score2: nil, format: "BO3", stage: ""
+            )
+        }
+        try data.write(to: url)
+        var partial = source
+        partial.results = []
+        partial.matches.append(upcoming("44", 18000))
+        let liveCache = RefreshedSnapshotEnvelope(
+            completedIDs: [], partial: partial, sourceSignature: source.sourceSignature, snapshot: partial
+        )
+        try JSONEncoder().encode(liveCache).write(to: caches[1])
+        var schedule = source
+        schedule.savedAtEpochMillis = 800
+        schedule.results = []
+        schedule.matches = [upcoming("42", 16000), upcoming("43", 17000)]
+        try WidgetSnapshotStore.write(JSONEncoder().encode(schedule), to: url, configuration: schedule)
+        let merged = try JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: Data(contentsOf: caches[1]))
+        XCTAssertEqual(merged.partial?.matches.map(\.id), ["42", "43", "44"])
+        XCTAssertEqual(merged.partial?.matches.first?.status, .live)
+        XCTAssertEqual(merged.partial?.matches.first?.score1, 13)
+
         for publishFirst in [true, false] {
             try data.write(to: url)
             try JSONEncoder().encode(envelope).write(to: caches[1])
