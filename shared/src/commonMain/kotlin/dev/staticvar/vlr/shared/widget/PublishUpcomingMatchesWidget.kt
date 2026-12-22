@@ -51,14 +51,15 @@ internal fun PublishUpcomingMatchesWidget(monospace: Boolean, onSnapshotChanged:
       favoriteMatches.homeMatches,
     ) { previews, directFavorites, hidden, clientId, feed ->
       val remote = feed?.takeIf { it.selection == directFavorites }?.matches.orEmpty()
+      val now = Clock.System.now().toEpochMilliseconds()
       val remoteById = remote.associateBy { it.id }
       UpcomingMatchesSnapshot(
         savedAtEpochMillis = 0,
         clientId = clientId.toString(),
         hasFavorites = directFavorites.hasAny,
         matches = favoriteWidgetMatches(
-          previews.map { it.toWidgetMatch(remoteById[it.id]) },
-          Clock.System.now().toEpochMilliseconds(),
+          previews.map { it.toWidgetMatch(remoteById[it.id]) }.resolveMatchRows(now),
+          now,
           hidden,
         ),
         theme = theme,
@@ -66,7 +67,7 @@ internal fun PublishUpcomingMatchesWidget(monospace: Boolean, onSnapshotChanged:
         spoilersHidden = hidden,
         favoriteTeams = directFavorites.widgetFavoriteTeams(),
         favoriteEvents = directFavorites.widgetFavoriteEvents(),
-        results = favoriteWidgetResults(remote.map { it.toWidgetMatch() }, hidden),
+        results = favoriteWidgetResults(remote.map { it.toWidgetMatch() }.resolveMatchRows(now), hidden),
       )
     }.distinctUntilChanged().collect { snapshot ->
       val now = Clock.System.now().toEpochMilliseconds()

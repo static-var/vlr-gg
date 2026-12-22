@@ -24,6 +24,19 @@ class FavoriteMatchStateTest {
   }
 
   @Test
+  fun aggregateFallbackResolvesDuplicatesBeforeSplittingResultsFromSchedule() = runTest {
+    val old = upcoming("1", 10)
+    val later = upcoming("1", Long.MAX_VALUE)
+    val finished = result("2", 20)
+    val source = snapshot(emptyList())
+    val rows = source.upcomingSchedule(source.favorites, null, true) {
+      listOf(old, later, upcoming("2", 20), finished.copy(startTimeEpochMillis = null))
+    }
+    assertEquals(listOf(later), favoriteWidgetMatches(rows, now, false))
+    assertEquals(listOf(finished), favoriteWidgetResults(rows, false))
+  }
+
+  @Test
   fun failedScheduleRefreshKeepsOnlyMatchingFavorites() = runTest {
     val schedule = listOf(upcoming("schedule", now + hour))
     val candidates = listOf(upcoming("next", now + 2 * hour))

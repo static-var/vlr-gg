@@ -66,10 +66,11 @@ internal suspend fun UpcomingMatchesSnapshot.upcomingSchedule(
   hasUpcomingWidget: Boolean,
   fetch: suspend () -> List<UpcomingWidgetMatch>,
 ): List<UpcomingWidgetMatch> {
-  if (candidates == null) return fetch()
+  suspend fun aggregate() = fetch().resolveMatchRows(Clock.System.now().toEpochMilliseconds())
+  if (candidates == null) return aggregate()
   if (!hasUpcomingWidget) return candidates
   return try {
-    fetch()
+    aggregate()
   } catch (_: Exception) {
     currentCoroutineContext().ensureActive()
     if (favorites != ids) return candidates
