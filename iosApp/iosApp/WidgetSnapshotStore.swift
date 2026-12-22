@@ -61,7 +61,10 @@ enum WidgetSnapshotStore {
                cache.sourceSignature == previous.sourceSignature || cache.sourceSignature == hidden.sourceSignature,
                cache.snapshot.savedAtEpochMillis >= hidden.savedAtEpochMillis {
                 let redacted = RefreshedSnapshotEnvelope(
-                    completedIDs: cache.completedIDs, sourceSignature: hidden.sourceSignature, snapshot: cache.snapshot.usingConfiguration(from: hidden)
+                    completedIDs: cache.completedIDs,
+                    partial: cache.partial?.usingConfiguration(from: hidden),
+                    sourceSignature: hidden.sourceSignature,
+                    snapshot: cache.snapshot.usingConfiguration(from: hidden)
                 )
                 do {
                     try JSONEncoder().encode(redacted).write(to: url, options: .atomic)

@@ -86,6 +86,10 @@ struct WidgetSnapshotRepository {
     }
 
     func loadRefreshedSnapshot(for source: UpcomingMatchesSnapshot) -> UpcomingMatchesSnapshot? {
+        loadEnvelope(for: source)?.snapshot.usingConfiguration(from: source)
+    }
+
+    func loadEnvelope(for source: UpcomingMatchesSnapshot) -> RefreshedSnapshotEnvelope? {
         guard
             let envelope = decode(RefreshedSnapshotEnvelope.self, from: refreshedURL),
             envelope.sourceSignature == source.sourceSignature,
@@ -93,31 +97,29 @@ struct WidgetSnapshotRepository {
         else {
             return nil
         }
-        return envelope.snapshot.usingConfiguration(from: source)
-    }
-
-    func completedIDs(for source: UpcomingMatchesSnapshot) -> Set<String> {
-        guard let cache = decode(RefreshedSnapshotEnvelope.self, from: refreshedURL),
-              cache.sourceSignature == source.sourceSignature else { return [] }
-        return cache.completedIDs ?? []
+        return envelope
     }
 
     @discardableResult
-    func store(_ refreshed: UpcomingMatchesSnapshot, for source: UpcomingMatchesSnapshot, completedIDs: Set<String>? = nil) -> Bool {
+    func store(
+        _ refreshed: UpcomingMatchesSnapshot, for source: UpcomingMatchesSnapshot,
+        completedIDs: Set<String>? = nil, partial: UpcomingMatchesSnapshot? = nil
+    ) -> Bool {
         guard let sourceURL, let refreshedURL else { return false }
         var failure: NSError?
         var stored = false
         NSFileCoordinator().coordinate(readingItemAt: sourceURL, options: [], error: &failure) { url in
             guard decode(UpcomingMatchesSnapshot.self, from: url)?.sourceSignature == source.sourceSignature else { return }
-            stored = write(refreshed, for: source, to: refreshedURL, completedIDs: completedIDs)
+            stored = write(refreshed, for: source, to: refreshedURL, completedIDs: completedIDs, partial: partial)
         }
         return stored
     }
 
-    private func write(_ refreshed: UpcomingMatchesSnapshot, for source: UpcomingMatchesSnapshot, to refreshedURL: URL, completedIDs: Set<String>?) -> Bool {
+    private func write(_ refreshed: UpcomingMatchesSnapshot, for source: UpcomingMatchesSnapshot, to refreshedURL: URL, completedIDs: Set<String>?, partial: UpcomingMatchesSnapshot?) -> Bool {
         do {
             let envelope = RefreshedSnapshotEnvelope(
-                completedIDs: completedIDs, sourceSignature: source.sourceSignature,
+                completedIDs: completedIDs, partial: partial?.usingConfiguration(from: source),
+                sourceSignature: source.sourceSignature,
                 snapshot: refreshed.usingConfiguration(from: source)
             )
             let encoder = JSONEncoder()
@@ -183,11 +185,12 @@ actor WidgetRefreshCoordinator {
                 refreshAfter: max(source.refreshDate, now.addingTimeInterval(Self.retryInterval))
             )
         }
-        let refreshed = repository.loadRefreshedSnapshot(for: source)
-        if let refreshed, refreshed.refreshDate > now {
+        let envelope = repository.loadEnvelope(for: source)
+        let refreshed = envelope?.snapshot.usingConfiguration(from: source)
+        if let refreshed, envelope?.partial == nil, refreshed.refreshDate > now {
             return .available(snapshot: refreshed, refreshAfter: refreshed.refreshDate)
         }
-        return await refresh(repository: repository, service: service, source: source, cached: refreshed ?? source, now: now)
+        return await refresh(repository: repository, service: service, source: source, cached: refreshed ?? source, envelope: envelope, now: now)
     }
 
     private func retryOutcome(_ retry: Retry, cached: UpcomingMatchesSnapshot, now: Date) -> WidgetRefreshOutcome {
@@ -200,19 +203,30 @@ actor WidgetRefreshCoordinator {
         return .retry(snapshot: partial, refreshAfter: retry.deadline, fallback: fallback)
     }
 
-    private func refresh(repository: WidgetSnapshotRepository, service: WidgetRefreshService, source: UpcomingMatchesSnapshot, cached: UpcomingMatchesSnapshot, now: Date) async -> WidgetRefreshOutcome {
+    private func refresh(repository: WidgetSnapshotRepository, service: WidgetRefreshService, source: UpcomingMatchesSnapshot, cached: UpcomingMatchesSnapshot, envelope: RefreshedSnapshotEnvelope?, now: Date) async -> WidgetRefreshOutcome {
         let scope = (repository.sourceURL?.absoluteString ?? "") + "|" + (repository.refreshedURL?.absoluteString ?? "") + "|"
         let key = scope + source.sourceSignature
         if let task = pending[key] { return await task.value }
         let previous = retries[key]
+        let priorPartial = previous?.partial ?? envelope?.partial?.usingConfiguration(from: source)
+        let knownFinals = service.lockScreen ? (envelope?.completedIDs ?? []).union(cached.results.map(\.id)) : []
         retries = retries.filter { !$0.key.hasPrefix(scope) || ($0.key == key && $0.value.deadline > now) }
         if let retry = retries[key] {
             return retryOutcome(retry, cached: cached, now: now)
         }
         let task = Task<WidgetRefreshOutcome, Never> {
             do {
-                let refreshed = try await service.refresh(source: cached, now: now)
-                if repository.store(refreshed, for: source) {
+                var refreshed = try await service.refresh(source: cached, now: now)
+                let conflicts = knownFinals.intersection(refreshed.matches.map(\.id))
+                if !conflicts.isEmpty {
+                    refreshed.matches.removeAll { conflicts.contains($0.id) }
+                    let prior = (priorPartial?.results ?? []) + cached.results
+                    refreshed.results = Array((refreshed.results + prior.filter { conflicts.contains($0.id) })
+                        .sorted { ($0.startTime ?? .distantPast) > ($1.startTime ?? .distantPast) }
+                        .prefix(WidgetRefreshService.resultLimit))
+                }
+                let confirmed = knownFinals.union(refreshed.results.map(\.id))
+                if repository.store(refreshed, for: source, completedIDs: confirmed.isEmpty ? nil : confirmed) {
                     let snapshot = repository.loadBestSnapshot() ?? refreshed
                     return .available(snapshot: snapshot, refreshAfter: snapshot.refreshDate)
                 }
@@ -228,10 +242,10 @@ actor WidgetRefreshCoordinator {
                 }
                 let update = error as? PartialRefresh
                 var partial = update?.snapshot
-                let finals = repository.completedIDs(for: source).union(update?.completedIDs ?? [])
+                let finals = knownFinals.union(update?.completedIDs ?? [])
                 partial?.matches.removeAll { finals.contains($0.id) }
                 let updated = Set(partial?.matches.map(\.id) ?? []).union(update?.completedIDs ?? [])
-                if var retained = previous?.partial {
+                if var retained = priorPartial {
                     retained.matches.removeAll { updated.contains($0.id) }
                     retained.results.removeAll { updated.contains($0.id) }
                     if var fresh = partial {
@@ -252,7 +266,7 @@ actor WidgetRefreshCoordinator {
                     var filtered = cached
                     filtered.matches.removeAll { retry.superseded.contains($0.id) }
                     filtered.results.removeAll { retry.superseded.contains($0.id) }
-                    repository.store(filtered, for: source, completedIDs: finals)
+                    repository.store(filtered, for: source, completedIDs: finals, partial: partial)
                 }
                 self.retries[key] = retry
                 return self.retryOutcome(retry, cached: cached, now: now)
@@ -268,7 +282,7 @@ actor WidgetRefreshCoordinator {
 struct WidgetRefreshService {
     fileprivate static let resultLimit = 5
     private let api: WidgetAPIClient
-    private let lockScreen: Bool
+    fileprivate let lockScreen: Bool
 
     init(api: WidgetAPIClient = .live(authorization: GeneratedBuildConfig.authToken), lockScreen: Bool = false) {
         self.api = api

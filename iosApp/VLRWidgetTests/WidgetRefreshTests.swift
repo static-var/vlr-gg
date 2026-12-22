@@ -567,6 +567,18 @@ final class WidgetRefreshTests: XCTestCase {
         )
         XCTAssertEqual(conflict.snapshot?.matches, [])
         XCTAssertEqual(conflict.snapshot?.results, partial?.results)
+        let offlineRestart = await WidgetRefreshCoordinator().refresh(repository: repository, service: offline, now: deadline)
+        XCTAssertEqual(offlineRestart.snapshot, partial)
+        let successful = RequestRecorder(responses: [
+            "/api/v1/widgets/teams/88": .ok(#"{"team_id":"88","name":"Alpha","recent":[]}"#),
+            "/api/v1/widgets/events/77": .ok(#"{"event_id":"77","name":"Cup","status":"ongoing","live":[{"vlr_match_id":"42","status":"live","teams":[]}]}"#)
+        ])
+        let full = await WidgetRefreshCoordinator().refresh(
+            repository: repository, service: WidgetRefreshService(api: successful.client(), lockScreen: true), now: deadline
+        )
+        guard case .available = full else { return XCTFail("Expected full refresh") }
+        XCTAssertEqual(full.snapshot?.matches, [])
+        XCTAssertNil(repository.loadEnvelope(for: source)?.partial)
     }
 
     func testPartialRefreshFallsBackToCacheAtKickoffBeforeRetry() async throws {
