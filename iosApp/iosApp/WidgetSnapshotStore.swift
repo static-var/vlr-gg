@@ -69,7 +69,10 @@ enum WidgetSnapshotStore {
                 }
                 let restore = !configuration.spoilersHidden && (replaced || previous.spoilersHidden || cache.needsRefresh == true)
                 var partial = cache.partial?.usingConfiguration(from: configuration)
-                partial?.retainFinals(from: fallback, ids: finals)
+                if let rows = partial?.matches {
+                    let affected = finals.intersection(rows.map(\.id))
+                    partial?.retainFinals(from: fallback, ids: affected)
+                }
                 if replaced, var retained = partial {
                     for row in fallback.matches {
                         if let index = retained.matches.firstIndex(where: { $0.id == row.id }) {

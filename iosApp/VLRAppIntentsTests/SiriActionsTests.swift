@@ -221,6 +221,19 @@ final class SiriActionsTests: XCTestCase {
         XCTAssertTrue(capped.completedIDs?.contains("42") == true)
         XCTAssertFalse(try XCTUnwrap(capped.partial).matches.contains { $0.id == "42" })
 
+        var upcomingOnly = partial
+        upcomingOnly.matches = [upcoming("44", 18000)]
+        let separate = RefreshedSnapshotEnvelope(
+            completedIDs: ["99"], partial: upcomingOnly, sourceSignature: source.sourceSignature, snapshot: refreshed
+        )
+        try data.write(to: url)
+        try JSONEncoder().encode(separate).write(to: caches[1])
+        try await WidgetSnapshotStore.setSpoilersHidden(true, matchesJSON: matchesJSON, snapshotURL: url)
+        let isolated = try JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: Data(contentsOf: caches[1]))
+        XCTAssertEqual(isolated.partial?.results, [])
+        XCTAssertEqual(isolated.snapshot.matches.first?.status, .live)
+        XCTAssertTrue(isolated.snapshot.results.contains { $0.id == "99" })
+
         var sparse = liveCache
         sparse.partial?.matches = source.matches.map { $0.withoutScores() }
         try data.write(to: url)
