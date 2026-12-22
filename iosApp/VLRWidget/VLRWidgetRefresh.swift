@@ -149,6 +149,7 @@ enum WidgetRefreshOutcome: Equatable {
 }
 
 private struct PartialRefresh: Error {
+    let updatedIDs: Set<String>
     let snapshot: UpcomingMatchesSnapshot
 }
 
@@ -197,7 +198,7 @@ actor WidgetRefreshCoordinator {
         let scope = (repository.sourceURL?.absoluteString ?? "") + "|" + (repository.refreshedURL?.absoluteString ?? "") + "|"
         let key = scope + source.sourceSignature
         if let task = pending[key] { return await task.value }
-        let superseded = retries[key]?.superseded ?? []
+        let previous = retries[key]
         retries = retries.filter { !$0.key.hasPrefix(scope) || ($0.key == key && $0.value.deadline > now) }
         if let retry = retries[key] {
             return retryOutcome(retry, cached: cached, now: now)
@@ -219,9 +220,26 @@ actor WidgetRefreshCoordinator {
                 guard repository.loadSource()?.sourceSignature == source.sourceSignature else {
                     return .retry(snapshot: repository.loadBestSnapshot(), refreshAfter: retryAfter)
                 }
-                let partial = (error as? PartialRefresh)?.snapshot
-                let updated = partial.map { ($0.matches + $0.results).map(\.id) } ?? []
-                let retry = Retry(deadline: retryAfter, partial: partial, superseded: superseded.union(updated))
+                let update = error as? PartialRefresh
+                let updated = update?.updatedIDs ?? []
+                var partial = update?.snapshot
+                if var retained = previous?.partial {
+                    retained.matches.removeAll { updated.contains($0.id) }
+                    retained.results.removeAll { updated.contains($0.id) }
+                    if var fresh = partial {
+                        fresh.matches += retained.matches
+                        fresh.matches.sort { ($0.startTime ?? .distantFuture) < ($1.startTime ?? .distantFuture) }
+                        fresh.results = Array((fresh.results + retained.results)
+                            .sorted { ($0.startTime ?? .distantPast) > ($1.startTime ?? .distantPast) }
+                            .prefix(WidgetRefreshService.resultLimit))
+                        partial = fresh
+                    } else {
+                        partial = retained
+                    }
+                }
+                let retry = Retry(
+                    deadline: retryAfter, partial: partial, superseded: (previous?.superseded ?? []).union(updated)
+                )
                 self.retries[key] = retry
                 return self.retryOutcome(retry, cached: cached, now: now)
             }
@@ -234,7 +252,7 @@ actor WidgetRefreshCoordinator {
 }
 
 struct WidgetRefreshService {
-    private static let resultLimit = 5
+    fileprivate static let resultLimit = 5
     private let api: WidgetAPIClient
     private let lockScreen: Bool
 
@@ -368,11 +386,10 @@ struct WidgetRefreshService {
             results: Array(results),
             at: now
         )
-        if let aggregateFailure {
-            if case .noMatches = LockScreenMatchState.make(snapshot: updated, now: now) { throw aggregateFailure }
+        if aggregateFailure != nil {
             var partial = updated
             partial.savedAtEpochMillis = source.savedAtEpochMillis
-            throw PartialRefresh(snapshot: partial)
+            throw PartialRefresh(updatedIDs: Set(matches.map(\.id)), snapshot: partial)
         }
         return updated
     }

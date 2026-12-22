@@ -531,6 +531,35 @@ final class WidgetRefreshTests: XCTestCase {
         }
     }
 
+    func testFailedRetryRetainsRecentFinalAndExcludesOlderFinalBeyondDisplayLimit() async throws {
+        let source = snapshot(favorites: .init(matchIds: [], teamIds: ["88"], eventIds: ["77"], playerIds: []))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("source.json")
+        try JSONEncoder().encode(source).write(to: url)
+        let repository = WidgetSnapshotRepository(sourceURL: url, refreshedURL: folder.appendingPathComponent("cache.json"))
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2027-01-15T16:00:00Z"))
+        let cached = source.withRefreshedMatches([liveMatch(score1: 1, score2: 0)], at: now.addingTimeInterval(-3600))
+        XCTAssertTrue(repository.store(cached, for: source))
+        let rows = (0...5).map { index in
+            #"{"vlr_match_id":"\#(42 + index)","status":"completed","teams":[],"start_time":"2027-01-15T15:0\#(index):00Z"}"#
+        }.joined(separator: ",")
+        let recorder = RequestRecorder(responses: [
+            "/api/v1/widgets/events/77": .ok(#"{"event_id":"77","name":"Cup","status":"ongoing","recent":[\#(rows)]}"#)
+        ])
+        let coordinator = WidgetRefreshCoordinator()
+        let service = WidgetRefreshService(api: recorder.client(), lockScreen: true)
+        let first = await coordinator.refresh(repository: repository, service: service, now: now)
+        guard case .retry(let partial, let deadline, let fallback) = first else { return XCTFail("Expected retry") }
+        XCTAssertEqual(partial?.results.map(\.id), ["47", "46", "45", "44", "43"])
+        XCTAssertEqual(fallback?.matches, [])
+        let offline = WidgetRefreshService(api: RequestRecorder(responses: [:]).client(), lockScreen: true)
+        let retry = await coordinator.refresh(repository: repository, service: offline, now: deadline)
+        XCTAssertEqual(retry.snapshot, partial)
+        XCTAssertEqual(repository.loadBestSnapshot(), cached)
+    }
+
     func testPartialRefreshFallsBackToCacheAtKickoffBeforeRetry() async throws {
         let source = snapshot(favorites: .init(matchIds: [], teamIds: ["88"], eventIds: ["77"], playerIds: []))
         let recorder = RequestRecorder(responses: [
