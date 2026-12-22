@@ -141,7 +141,11 @@ internal object WidgetSnapshotStore {
         matches = matches,
         foregroundScheduleDigest = foreground,
         scheduleRefreshedAtEpochMillis = if (useSchedule) scheduleTime else current.scheduleRefreshedAtEpochMillis,
-        schedulePatchedAtEpochMillis = if (useSchedule) patchTime else current.schedulePatchedAtEpochMillis,
+        schedulePatchedAtEpochMillis = when {
+          !useSchedule -> current.schedulePatchedAtEpochMillis
+          mergePatches && patchTime != null -> maxOf(patchTime, current.schedulePatchedAtEpochMillis ?: 0)
+          else -> patchTime
+        },
         matchCandidates = if (useFeed) cached.matchCandidates else current.matchCandidates,
         partialBaseEpochMillis = when {
           !useFeed -> current.partialBaseEpochMillis

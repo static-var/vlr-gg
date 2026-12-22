@@ -470,6 +470,12 @@ class WidgetSnapshotTest {
       assertFalse(complete.partialMatchFeed)
       assertTrue(complete.carriedLiveSince.isEmpty())
 
+      assertEquals(now, retained.schedulePatchedAtEpochMillis)
+      assertEquals(now, complete.schedulePatchedAtEpochMillis)
+      val betweenPatches = source.copy(scheduleRefreshedAtEpochMillis = now - 500)
+      assertEquals(SnapshotReplaceResult.STALE, commit(betweenPatches))
+      assertEquals(complete, read())
+
       val afterFinal = requireNotNull(WidgetSnapshotStore.read(context))
       val retry = complete.copy(partialMatchFeed = true, matchRefreshedAtEpochMillis = now)
       assertEquals(
