@@ -10,6 +10,8 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.time.Instant
 
 class FavoriteMatchStateTest {
@@ -57,16 +59,21 @@ class FavoriteMatchStateTest {
     val schedule = listOf(upcoming("schedule", Long.MAX_VALUE))
     val candidates = listOf(upcoming("next", now + 2 * hour))
     val complete = EntityMatchFeed(candidates, true)
-    val old = snapshot(schedule)
+    val old = snapshot(schedule).copy(scheduleRefreshedAtEpochMillis = 123L)
     assertEquals(schedule, old.widgetFeeds(old.favorites, complete, true) { error("offline") }.schedule)
     val live = upcoming("live", now - hour).copy(status = "LIVE", score1 = 1, score2 = 0, team1Id = "2")
     val partial = EntityMatchFeed(listOf(live), false)
     val both = old.widgetFeeds(old.favorites, partial, true) { error("offline") }
-    assertEquals(false, both.scheduleFetched)
+    assertEquals(123L, both.scheduleRefreshedAtEpochMillis)
     assertEquals(schedule, both.schedule)
     assertEquals(listOf(live), both.candidates)
-    assertEquals(listOf(live), old.widgetFeeds(old.favorites, partial, false) { error("offline") }.schedule)
-    assertEquals(WidgetFeeds(schedule, null, true), old.widgetFeeds(old.favorites, partial, false) { schedule })
+    val matchOnly = old.widgetFeeds(old.favorites, partial, false) { error("offline") }
+    assertEquals(listOf(live), matchOnly.schedule)
+    assertNull(matchOnly.scheduleRefreshedAtEpochMillis)
+    val fetched = old.widgetFeeds(old.favorites, partial, false) { schedule }
+    assertEquals(schedule, fetched.schedule)
+    assertNull(fetched.candidates)
+    assertNotNull(fetched.scheduleRefreshedAtEpochMillis)
     val cached = snapshot(schedule + live)
     suspend fun fallback(row: UpcomingWidgetMatch) =
       cached.widgetFeeds(old.favorites, EntityMatchFeed(listOf(row), true), true) { error("offline") }.schedule
@@ -76,8 +83,9 @@ class FavoriteMatchStateTest {
     assertEquals(schedule + live, fallback(upcoming("live", now - hour)))
     assertEquals(schedule, favoriteWidgetMatches(fallback(result("live", now - hour)), now, false))
     val changed = WidgetFavorites(teamIds = listOf("9"))
-    assertEquals(candidates, old.widgetFeeds(changed, complete, true) { error("offline") }.schedule)
-    assertEquals(candidates, old.widgetFeeds(old.favorites, complete, false) { error("unexpected") }.schedule)
+    val reset = WidgetFeeds(candidates, candidates, null)
+    assertEquals(reset, old.widgetFeeds(changed, complete, true) { error("offline") })
+    assertEquals(reset, old.widgetFeeds(old.favorites, complete, false) { error("unexpected") })
   }
 
   @Test
