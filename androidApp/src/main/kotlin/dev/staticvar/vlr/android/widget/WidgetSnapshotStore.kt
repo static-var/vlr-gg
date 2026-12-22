@@ -77,18 +77,21 @@ internal object WidgetSnapshotStore {
   }
 
   private fun UpcomingMatchesSnapshot.liveConfirmations(previous: UpcomingMatchesSnapshot): Map<String, Long> {
+    val unchanged = previous.foregroundScheduleDigest == scheduleDigest()
     val priorRows = previous.matches.associateBy { it.id }
+    val finals = previous.finalIds()
     val confirmed = previous.matchCandidates.orEmpty().filter { it.status == "LIVE" }.mapTo(mutableSetOf()) { it.id }
     return buildMap {
       for (row in matches) {
         if (row.status != "LIVE") continue
-        val prior = priorRows[row.id] ?: continue
-        val comparable = if (spoilersHidden != previous.spoilersHidden) {
-          prior.copy(score1 = row.score1, score2 = row.score2)
-        } else {
-          prior
+        val prior = priorRows[row.id]
+        if (row.id in finals) {
+          put(row.id, 0L)
+          continue
         }
-        if (comparable != row) continue
+        if (!unchanged && spoilersHidden == previous.spoilersHidden &&
+          (prior?.status != "LIVE" || prior.score1 != row.score1 || prior.score2 != row.score2)
+        ) continue
         val time = previous.carriedLiveSince[row.id]
           ?: previous.matchRefreshedAtEpochMillis?.takeIf { row.id in confirmed }
           ?: previous.scheduleRefreshedAtEpochMillis

@@ -518,7 +518,19 @@ class WidgetSnapshotTest {
     suspend fun write(value: UpcomingMatchesSnapshot) =
       WidgetSnapshotStore.writeIfChanged(context, json.encodeToString(value))
     try {
-      write(source.copy(matchCandidates = listOf(live), matchRefreshedAtEpochMillis = expired))
+      write(source)
+      val workerRow = live.copy(stage = "Final", score1 = 3)
+      val worker = source.copy(
+        savedAtEpochMillis = expired,
+        matches = listOf(workerRow),
+        matchCandidates = listOf(workerRow),
+        matchRefreshedAtEpochMillis = expired,
+      )
+      val base = requireNotNull(WidgetSnapshotStore.read(context))
+      assertEquals(
+        SnapshotReplaceResult.WRITTEN,
+        WidgetSnapshotStore.replaceIfUnchanged(context, base, json.encodeToString(worker)),
+      )
       write(source.copy(theme = source.theme.copy(monospace = true)))
       assertEquals(expired, read().carriedLiveSince[live.id])
       write(source)
