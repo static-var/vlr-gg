@@ -16,6 +16,14 @@ class FavoriteMatchStateTest {
   private val hour = 60 * 60 * 1000L
 
   @Test
+  fun aggregateFallbackIsPreservedAsAFreshMatchFeed() {
+    val schedule = listOf(upcoming("match", now + hour))
+    val refreshed = snapshot(schedule).withMatchFeed(now)
+    assertEquals(schedule, refreshed.matchCandidates)
+    assertEquals(now, refreshed.matchRefreshedAtEpochMillis)
+  }
+
+  @Test
   fun failedScheduleRefreshKeepsOnlyMatchingFavorites() = runTest {
     val schedule = listOf(upcoming("schedule", now + hour))
     val candidates = listOf(upcoming("next", now + 2 * hour))

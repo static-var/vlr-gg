@@ -39,7 +39,7 @@ public suspend fun refreshFavoriteWidgetSnapshot(
     hasFavorites = favorites.hasAny,
     matches = favoriteWidgetMatches(schedule, now, hidden),
     matchCandidates = candidates?.let { favoriteWidgetMatches(it, now, hidden) },
-    matchRefreshedAtEpochMillis = if (candidates != null) now else null,
+    matchRefreshedAtEpochMillis = null,
     results = favoriteWidgetResults(candidates ?: schedule, hidden),
     favorites = ids,
     spoilersHidden = hidden,
@@ -48,8 +48,14 @@ public suspend fun refreshFavoriteWidgetSnapshot(
   val logos = koin.get<FavoriteMatchLogos>()
   logos.remember(previous.matches + previous.results + previous.matchCandidates.orEmpty())
   if (candidates != null) logos.remember(candidates)
-  return widgetJson.encodeToString(if (candidates == null) logos.fill(snapshot, now) else snapshot)
+  val refreshed = if (candidates == null) logos.fill(snapshot, now) else snapshot
+  return widgetJson.encodeToString(refreshed.withMatchFeed(now))
 }
+
+internal fun UpcomingMatchesSnapshot.withMatchFeed(now: Long): UpcomingMatchesSnapshot = copy(
+  matchCandidates = matchCandidates ?: matches,
+  matchRefreshedAtEpochMillis = now,
+)
 
 internal suspend fun FavoriteMatchesRepository.fetchForWidget(hasFavorites: Boolean, includeResults: Boolean): List<MatchPreview> =
   if (hasFavorites) fetch(includeResults = includeResults).getOrThrow() else emptyList()
