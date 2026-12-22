@@ -523,6 +523,13 @@ class WidgetSnapshotTest {
       assertEquals(expired, read().carriedLiveSince[live.id])
       write(source)
       assertEquals(FavoriteMatchState.NoMatches, favoriteMatchState(read(), now))
+      write(source.copy(spoilersHidden = true, matches = listOf(live.copy(score1 = null))))
+      assertNull(read().matches.single().score1)
+      assertEquals(expired, read().carriedLiveSince[live.id])
+      assertEquals(FavoriteMatchState.NoMatches, favoriteMatchState(read(), now))
+      write(source)
+      assertEquals(expired, read().carriedLiveSince[live.id])
+      assertEquals(FavoriteMatchState.NoMatches, favoriteMatchState(read(), now))
       val updated = live.copy(score1 = 2)
       write(source.copy(matches = listOf(updated)))
       assertEquals(FavoriteMatchState.Live(updated), favoriteMatchState(read(), now))
@@ -572,6 +579,21 @@ class WidgetSnapshotTest {
         val stored = json.decodeFromString<UpcomingMatchesSnapshot>(requireNotNull(WidgetSnapshotStore.read(context)))
         assertTrue(stored.matches.isEmpty())
         assertEquals(later.results, stored.results)
+      }
+      val conflicting = later.copy(
+        matches = listOf(first),
+        matchCandidates = listOf(first),
+        results = listOf(second.copy(status = "COMPLETED")),
+      )
+      for ((a, b) in listOf(earlier to conflicting, conflicting to earlier)) {
+        file.writeText(base)
+        assertEquals(SnapshotReplaceResult.WRITTEN, commit(a))
+        assertEquals(SnapshotReplaceResult.WRITTEN, commit(b))
+        val stored = json.decodeFromString<UpcomingMatchesSnapshot>(requireNotNull(WidgetSnapshotStore.read(context)))
+        assertTrue(stored.matches.isEmpty())
+        assertTrue(requireNotNull(stored.matchCandidates).isEmpty())
+        assertEquals(later.results, stored.results)
+        assertEquals(now, stored.matchRefreshedAtEpochMillis)
       }
     } finally {
       if (previous == null) file.delete() else file.writeText(previous)

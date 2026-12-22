@@ -9,6 +9,7 @@ import android.util.AtomicFile
 import android.util.Log
 import dev.staticvar.vlr.shared.widget.UpcomingMatchesSnapshot
 import dev.staticvar.vlr.shared.widget.favoriteWidgetMatches
+import dev.staticvar.vlr.shared.widget.favoriteWidgetResults
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -80,7 +81,14 @@ internal object WidgetSnapshotStore {
     val confirmed = previous.matchCandidates.orEmpty().filter { it.status == "LIVE" }.mapTo(mutableSetOf()) { it.id }
     return buildMap {
       for (row in matches) {
-        if (row.status != "LIVE" || priorRows[row.id] != row) continue
+        if (row.status != "LIVE") continue
+        val prior = priorRows[row.id] ?: continue
+        val comparable = if (spoilersHidden != previous.spoilersHidden) {
+          prior.copy(score1 = row.score1, score2 = row.score2)
+        } else {
+          prior
+        }
+        if (comparable != row) continue
         val time = previous.carriedLiveSince[row.id]
           ?: previous.matchRefreshedAtEpochMillis?.takeIf { row.id in confirmed }
           ?: previous.scheduleRefreshedAtEpochMillis
@@ -93,9 +101,11 @@ internal object WidgetSnapshotStore {
   private fun mergeSnapshot(schedule: String, feed: String, expectedJson: String? = null): String? {
     val cached = parseUpcomingMatchesSnapshot(feed, codec) ?: return null
     val current = parseUpcomingMatchesSnapshot(schedule, codec) ?: return null
-    if (!current.hasFavorites || current.clientId != cached.clientId || current.favorites != cached.favorites ||
-      current.spoilersHidden != cached.spoilersHidden
-    ) return null
+    if (!current.hasFavorites || current.clientId != cached.clientId || current.favorites != cached.favorites) return null
+    if (current.spoilersHidden != cached.spoilersHidden) {
+      if (expectedJson != null) return null
+      return codec.encodeToString(current.copy(carriedLiveSince = current.liveConfirmations(cached)))
+    }
     val now = System.currentTimeMillis()
     fun fresh(time: Long?): Boolean = time != null && now - time in 0L until 30 * 60 * 1000L
     val expected = expectedJson?.let { parseUpcomingMatchesSnapshot(it, codec) ?: return null }
@@ -121,7 +131,11 @@ internal object WidgetSnapshotStore {
     val scheduleTime = cached.scheduleRefreshedAtEpochMillis
     val patchTime = cached.schedulePatchedAtEpochMillis
     val partialAfterComplete = stalePartial && !current.partialMatchFeed && fresh(current.matchRefreshedAtEpochMillis)
-    val completeAfterComplete = expected != null && !current.partialMatchFeed && !cached.partialMatchFeed && useFeed
+    val completeAfterComplete = expected != null && !current.partialMatchFeed && !cached.partialMatchFeed &&
+      sameSchedule && fresh(patchTime) && fresh(current.schedulePatchedAtEpochMillis) &&
+      cached.scheduleRefreshedAtEpochMillis == current.scheduleRefreshedAtEpochMillis &&
+      fresh(current.matchRefreshedAtEpochMillis) && fresh(cached.matchRefreshedAtEpochMillis) &&
+      (useFeed || cached.results.any { result -> current.results.none { it.id == result.id } })
     val mergePatches = ((replacesPartial && useFeed) || partialAfterComplete || completeAfterComplete) &&
       current.schedulePatchedAtEpochMillis != null &&
       cached.scheduleRefreshedAtEpochMillis == current.scheduleRefreshedAtEpochMillis
@@ -142,16 +156,19 @@ internal object WidgetSnapshotStore {
       else -> current.carriedLiveSince
     }
     if (!useSchedule && !useFeed && carried == current.carriedLiveSince) return null
+    val selected = if (useFeed) cached else current
+    val otherFeed = if (useFeed) current else cached
+    val finals = if (completeAfterComplete) selected.results + otherFeed.results else emptyList()
+    val finishedIds = finals.mapTo(mutableSetOf()) { it.id }
     val matches = when {
       !useSchedule -> current.matches
       mergePatches && expected != null && patchTime != null -> {
         // Prefer the complete or newer feed and keep independent changes from the other patch.
         val original = expected.matches.associateBy { it.id }
-        val complete = if (partialAfterComplete) current else cached
-        val other = (if (partialAfterComplete) cached else current).matches.associateBy { it.id }
-        val merged = complete.matches.mapNotNull { row ->
+        val other = otherFeed.matches.associateBy { it.id }
+        val merged = selected.matches.mapNotNull { row ->
           when {
-            completeAfterComplete && current.results.any { it.id == row.id } -> null
+            row.id in finishedIds -> null
             row == original[row.id] -> other[row.id]
             else -> row
           }
@@ -170,7 +187,7 @@ internal object WidgetSnapshotStore {
           mergePatches && patchTime != null -> maxOf(patchTime, current.schedulePatchedAtEpochMillis ?: 0)
           else -> patchTime
         },
-        matchCandidates = if (useFeed) cached.matchCandidates else current.matchCandidates,
+        matchCandidates = selected.matchCandidates?.filterNot { it.id in finishedIds },
         partialBaseEpochMillis = when {
           !useFeed -> current.partialBaseEpochMillis
           !cached.partialMatchFeed -> null
@@ -179,7 +196,7 @@ internal object WidgetSnapshotStore {
         },
         partialMatchFeed = if (useFeed) cached.partialMatchFeed else current.partialMatchFeed,
         carriedLiveSince = carried,
-        results = if (useFeed) cached.results else current.results,
+        results = if (completeAfterComplete) favoriteWidgetResults(finals, current.spoilersHidden) else selected.results,
         matchRefreshedAtEpochMillis = if (useFeed) cached.matchRefreshedAtEpochMillis else current.matchRefreshedAtEpochMillis,
       ),
     )
