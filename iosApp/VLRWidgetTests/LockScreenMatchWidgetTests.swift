@@ -72,6 +72,39 @@ final class LockScreenMatchWidgetTests: XCTestCase {
         XCTAssertNil(LockScreenMatchState.live(live()).expiry(now: now))
     }
 
+    func testTimelineAdvancesPastKickoffAndResultExpiryWithoutReload() {
+        let source = snapshot(matches: [upcoming(in: 60), upcoming(in: 7200)], results: [completed(hoursAgo: 23)])
+        let timeline = LockScreenMatchProvider.timeline(snapshot: source, now: now, refreshDate: .distantFuture)
+        XCTAssertEqual(timeline.entries.map(\.date), [0, 60, 3600, 7200].map { now.addingTimeInterval($0) })
+        XCTAssertEqual(timeline.entries.map { LockScreenMatchState.make(snapshot: $0.snapshot, now: $0.date) }, [
+            .completed(completed(hoursAgo: 23), next: upcoming(in: 60)),
+            .completed(completed(hoursAgo: 23), next: upcoming(in: 7200)),
+            .upcoming(upcoming(in: 7200)),
+            .noMatches
+        ])
+    }
+
+    func testTimelineRechecksSpoilersAndRetainsUncachedRefreshForSameSource() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let provider = LockScreenMatchProvider(repository: WidgetSnapshotRepository(sourceURL: url, refreshedURL: nil))
+        let source = snapshot()
+        let refreshed = snapshot(matches: [live()])
+        try JSONEncoder().encode(source).write(to: url)
+        XCTAssertEqual(provider.validatedSnapshot(refreshed, originalSignature: source.sourceSignature)?.matches, [live()])
+        let hidden = snapshot(spoilersHidden: true, matches: [live().withoutScores()])
+        try JSONEncoder().encode(hidden).write(to: url)
+        XCTAssertEqual(provider.validatedSnapshot(refreshed, originalSignature: source.sourceSignature), hidden)
+    }
+
+    func testInvalidScoresDoNotProduceNegativeOrOverflowingProgress() {
+        XCTAssertEqual(text(.live(live(score1: -1))), text(.live(live().withoutScores())))
+        guard case .live(_, let caption) = text(.live(live(score1: .max, score2: .max))).rectangular else {
+            return XCTFail("Expected live copy")
+        }
+        XCTAssertTrue(caption.contains("Map 5 of 5"))
+    }
+
     func testInlineTextForEveryMatchState() {
         let cases: [(LockScreenMatchState, Bool, String)] = [
             (.live(live()), false, "SEN 2–1 G2 · Live"),
@@ -204,11 +237,11 @@ final class LockScreenMatchWidgetTests: XCTestCase {
         )
     }
 
-    private func live() -> UpcomingMatch {
+    private func live(score1: Int = 2, score2: Int = 1) -> UpcomingMatch {
         UpcomingMatch(
             id: "100", event: "Champions", team1: "Sentinels", team2: "G2 Esports",
             startTimeEpochMillis: epochMillis(now.addingTimeInterval(-3_600)), status: .live,
-            score1: 2, score2: 1, format: "BO5", stage: "",
+            score1: score1, score2: score2, format: "BO5", stage: "",
             team1Id: "2", team2Id: "11058", team1Tag: "SEN", team2Tag: "G2"
         )
     }

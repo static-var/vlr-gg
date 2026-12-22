@@ -32,15 +32,34 @@ struct LockScreenMatchProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<LockScreenMatchEntry>) -> Void) {
         Task {
-            let now = Date.now
-            let outcome = await WidgetRefreshCoordinator.shared.refresh(
-                repository: repository, service: refreshService, now: now
-            )
             await MatchActivityTeamCodes.prefetch()
-            let expiry = LockScreenMatchState.make(snapshot: outcome.snapshot, now: now).expiry(now: now)
-            let entry = LockScreenMatchEntry(date: now, snapshot: outcome.snapshot)
-            completion(Timeline(entries: [entry], policy: .after(min(outcome.refreshDate, expiry ?? .distantFuture))))
+            let signature = repository.loadSource()?.sourceSignature
+            let outcome = await WidgetRefreshCoordinator.shared.refresh(
+                repository: repository, service: refreshService, now: .now
+            )
+            let snapshot = validatedSnapshot(outcome.snapshot, originalSignature: signature)
+            completion(Self.timeline(snapshot: snapshot, now: .now, refreshDate: outcome.refreshDate))
         }
+    }
+
+    func validatedSnapshot(_ refreshed: UpcomingMatchesSnapshot?, originalSignature: String?) -> UpcomingMatchesSnapshot? {
+        guard let current = repository.loadSource() else { return nil }
+        guard current.sourceSignature == originalSignature, let refreshed,
+              refreshed.clientId == current.clientId, refreshed.favorites == current.favorites else {
+            return repository.loadRefreshedSnapshot(for: current) ?? current
+        }
+        return refreshed.usingConfiguration(from: current)
+    }
+
+    static func timeline(snapshot: UpcomingMatchesSnapshot?, now: Date, refreshDate: Date) -> Timeline<LockScreenMatchEntry> {
+        var entries = [LockScreenMatchEntry(date: now, snapshot: snapshot)]
+        var date = now
+        while let next = LockScreenMatchState.make(snapshot: snapshot, now: date).expiry(now: date), next > date {
+            entries.append(LockScreenMatchEntry(date: next, snapshot: snapshot))
+            date = next
+        }
+        let expiry = entries.dropFirst().first?.date ?? .distantFuture
+        return Timeline(entries: entries, policy: .after(max(now, min(refreshDate, expiry))))
     }
 }
 
@@ -84,6 +103,7 @@ struct LockScreenMatchWidgetView: View {
                 LockScreenRectangularView(content: text.rectangular, now: entry.date)
             }
         }
+        .privacySensitive()
         .widgetURL(state.url)
         .lockScreenBackground()
     }

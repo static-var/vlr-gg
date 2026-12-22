@@ -99,7 +99,7 @@ private struct LockScreenCopy {
     }
 
     func scores(_ match: UpcomingMatch) -> (Int, Int)? {
-        guard !spoilersHidden, let score1 = match.score1, let score2 = match.score2 else { return nil }
+        guard !spoilersHidden, let score1 = match.score1, let score2 = match.score2, score1 >= 0, score2 >= 0 else { return nil }
         return (score1, score2)
     }
 
@@ -127,7 +127,8 @@ private struct LockScreenCopy {
     func mapProgress(_ match: UpcomingMatch) -> String {
         guard let (score1, score2) = scores(match),
               match.format.hasPrefix("BO"), let total = Int(match.format.dropFirst(2)), total > 1 else { return "" }
-        return widgetString("Map %1$lld of %2$lld", locale: locale, Int64(min(score1 + score2 + 1, total)), Int64(total))
+        let progress = score1 >= total || score2 >= total - score1 ? total : score1 + score2 + 1
+        return widgetString("Map %1$lld of %2$lld", locale: locale, Int64(progress), Int64(total))
     }
 
     func kickoff(_ start: Date?) -> String {
