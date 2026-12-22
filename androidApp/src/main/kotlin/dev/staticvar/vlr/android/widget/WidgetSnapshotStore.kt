@@ -99,6 +99,9 @@ internal object WidgetSnapshotStore {
           put(row.id, 0L)
           continue
         }
+        if (row.id !in foreground && prior?.status != "LIVE" && row.id !in confirmed &&
+          row.id !in previous.carriedLiveSince
+        ) continue
         if (foreground[row.id] != "${row.score1}:${row.score2}" && spoilersHidden == previous.spoilersHidden &&
           (prior?.status != "LIVE" || prior.score1 != row.score1 || prior.score2 != row.score2)
         ) continue

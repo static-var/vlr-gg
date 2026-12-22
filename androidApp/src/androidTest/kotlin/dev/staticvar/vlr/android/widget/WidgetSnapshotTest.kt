@@ -546,6 +546,13 @@ class WidgetSnapshotTest {
       val updated = live.copy(score1 = 2)
       write(source.copy(matches = listOf(updated)))
       assertEquals(FavoriteMatchState.Live(updated), favoriteMatchState(read(), now))
+      val started = live.copy(id = "603", score1 = null)
+      val added = started.copy(id = "604")
+      val old = source.copy(savedAtEpochMillis = expired, matches = listOf(started.copy(status = "UPCOMING")))
+      file.writeText(json.encodeToString(old))
+      write(source.copy(spoilersHidden = true, matches = listOf(started, added)))
+      assertTrue(read().carriedLiveSince.isEmpty())
+      assertEquals(FavoriteMatchState.Live(started), favoriteMatchState(read(), now))
     } finally {
       if (previous == null) file.delete() else file.writeText(previous)
     }
