@@ -13,12 +13,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import java.io.FileNotFoundException
 import java.io.IOException
 
 internal object WidgetSnapshotStore {
   private const val LOG_TAG = "UpcomingWidget"
   private const val FILE_NAME = "upcoming_matches_widget.json"
+  private val codec = Json { encodeDefaults = true; ignoreUnknownKeys = true }
   private val writeLock = Any()
   private val revisionFlow = MutableStateFlow(0L)
 
@@ -28,10 +30,11 @@ internal object WidgetSnapshotStore {
   suspend fun writeIfChanged(context: Context, json: String): Boolean =
     withContext(Dispatchers.IO) {
       try {
-        val bytes = json.toByteArray(Charsets.UTF_8)
         synchronized(writeLock) {
           val atomicFile = AtomicFile(context.getFileStreamPath(FILE_NAME))
           val existing = atomicFile.readBytesOrNull()
+          val merged = existing?.let { preserveMatchFeed(json, it.toString(Charsets.UTF_8)) } ?: json
+          val bytes = merged.toByteArray(Charsets.UTF_8)
           if (existing?.contentEquals(bytes) == true) {
             return@synchronized false
           }
@@ -46,6 +49,23 @@ internal object WidgetSnapshotStore {
       }
     }
 
+  private fun preserveMatchFeed(schedule: String, feed: String): String? {
+    val cached = parseUpcomingMatchesSnapshot(feed, codec) ?: return null
+    val refreshed = cached.matchRefreshedAtEpochMillis ?: return null
+    if (cached.matchCandidates == null || System.currentTimeMillis() - refreshed !in 0L until 30 * 60 * 1000L) return null
+    val current = parseUpcomingMatchesSnapshot(schedule, codec) ?: return null
+    if (!current.hasFavorites || current.clientId != cached.clientId || current.favorites != cached.favorites ||
+      current.spoilersHidden != cached.spoilersHidden || (current.matchRefreshedAtEpochMillis ?: 0) >= refreshed
+    ) return null
+    return codec.encodeToString(
+      current.copy(
+        matchCandidates = cached.matchCandidates,
+        results = cached.results,
+        matchRefreshedAtEpochMillis = refreshed,
+      ),
+    )
+  }
+
   suspend fun replaceIfUnchanged(
     context: Context,
     expectedJson: String,
@@ -55,11 +75,15 @@ internal object WidgetSnapshotStore {
       synchronized(writeLock) {
         val atomicFile = AtomicFile(context.getFileStreamPath(FILE_NAME))
         val current = atomicFile.readBytesOrNull()?.toString(Charsets.UTF_8)
+        val updated = if (current == expectedJson) {
+          replacementJson
+        } else {
+          current?.let { preserveMatchFeed(it, replacementJson) } ?: return@synchronized SnapshotReplaceResult.STALE
+        }
         when {
-          current != expectedJson -> SnapshotReplaceResult.STALE
-          current == replacementJson -> SnapshotReplaceResult.UNCHANGED
+          current == updated -> SnapshotReplaceResult.UNCHANGED
           else -> {
-            atomicFile.write(replacementJson.toByteArray(Charsets.UTF_8))
+            atomicFile.write(updated.toByteArray(Charsets.UTF_8))
             revisionFlow.update { it + 1 }
             SnapshotReplaceResult.WRITTEN
           }

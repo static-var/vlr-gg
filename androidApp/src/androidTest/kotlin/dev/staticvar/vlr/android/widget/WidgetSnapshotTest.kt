@@ -8,7 +8,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.staticvar.vlr.domain.model.MatchPreview
 import dev.staticvar.vlr.domain.model.MatchStatus
 import dev.staticvar.vlr.domain.model.TeamPreview
+import dev.staticvar.vlr.shared.widget.UpcomingMatchesSnapshot
 import dev.staticvar.vlr.shared.widget.UpcomingWidgetMatch
+import dev.staticvar.vlr.shared.widget.WidgetFavorites
+import dev.staticvar.vlr.shared.widget.WidgetTheme
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -173,6 +176,51 @@ class WidgetSnapshotTest {
       assertTrue(hiddenRow["score2"] == null || hiddenRow["score2"] == JsonNull)
     } finally {
       if (previous == null) file.delete() else file.writeBytes(previous)
+    }
+  }
+
+  @Test
+  fun foregroundWritesAndRefreshesPreserveIndependentFeeds() = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val previous = WidgetSnapshotStore.read(context)
+    val file = context.getFileStreamPath("upcoming_matches_widget.json")
+    val now = System.currentTimeMillis()
+    val source = UpcomingMatchesSnapshot(
+      savedAtEpochMillis = now,
+      clientId = "race-test",
+      hasFavorites = true,
+      favorites = WidgetFavorites(teamIds = listOf("11")),
+      matches = emptyList(),
+      theme = WidgetTheme(0, 1, 2, 3, 4, 5, false),
+    )
+    val live = UpcomingWidgetMatch("101", "Cup", "A", "B", status = "LIVE", score1 = 1)
+    val worker = source.copy(
+      matchCandidates = listOf(live),
+      matchRefreshedAtEpochMillis = now,
+      results = listOf(live.copy(id = "99", status = "COMPLETED")),
+    )
+    val foreground = source.copy(matches = listOf(live.copy(id = "103")))
+    suspend fun write(value: UpcomingMatchesSnapshot) = WidgetSnapshotStore.writeIfChanged(context, json.encodeToString(value))
+    fun read() = json.decodeFromString<UpcomingMatchesSnapshot>(requireNotNull(WidgetSnapshotStore.read(context)))
+    try {
+      write(source)
+      val before = requireNotNull(WidgetSnapshotStore.read(context))
+      write(foreground)
+      assertEquals(SnapshotReplaceResult.WRITTEN, WidgetSnapshotStore.replaceIfUnchanged(context, before, json.encodeToString(worker)))
+      assertEquals(foreground.matches, read().matches)
+      assertEquals(worker.matchCandidates, read().matchCandidates)
+      write(source)
+      assertEquals(worker.results, read().results)
+      assertEquals(now, read().matchRefreshedAtEpochMillis)
+      write(source.copy(spoilersHidden = true))
+      assertNull(read().matchCandidates)
+      assertTrue(read().results.isEmpty())
+      assertEquals(SnapshotReplaceResult.STALE, WidgetSnapshotStore.replaceIfUnchanged(context, before, json.encodeToString(worker)))
+      write(worker.copy(matchRefreshedAtEpochMillis = now - 3600000))
+      write(source)
+      assertNull(read().matchCandidates)
+    } finally {
+      if (previous == null) file.delete() else file.writeText(previous)
     }
   }
 

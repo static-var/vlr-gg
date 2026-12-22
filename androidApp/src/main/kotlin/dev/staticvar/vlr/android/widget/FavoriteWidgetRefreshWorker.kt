@@ -40,9 +40,8 @@ internal class FavoriteWidgetRefreshWorker(
           FavoriteMatchWidgets.updateAll(applicationContext)
           Result.success()
         }
-        SnapshotReplaceResult.UNCHANGED,
+        SnapshotReplaceResult.UNCHANGED -> Result.success()
         SnapshotReplaceResult.STALE,
-        -> Result.success()
         SnapshotReplaceResult.FAILED -> Result.retry()
       }
     } catch (error: CancellationException) {
