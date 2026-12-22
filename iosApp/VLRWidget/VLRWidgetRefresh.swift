@@ -170,7 +170,7 @@ actor WidgetRefreshCoordinator {
     private struct Retry {
         let deadline: Date
         let partial: UpcomingMatchesSnapshot?
-        let fallback: UpcomingMatchesSnapshot
+        var fallback: UpcomingMatchesSnapshot?
         let superseded: Set<String>
         let completedIDs: Set<String>
     }
@@ -195,11 +195,11 @@ actor WidgetRefreshCoordinator {
         return await refresh(repository: repository, service: service, source: source, cached: refreshed ?? source, envelope: envelope, now: now)
     }
 
-    private func retryOutcome(_ retry: Retry, now: Date) -> WidgetRefreshOutcome {
-        var fallback = retry.fallback
+    private func retryOutcome(_ retry: Retry, cached: UpcomingMatchesSnapshot, partial: UpcomingMatchesSnapshot?, now: Date) -> WidgetRefreshOutcome {
+        var fallback = cached
         fallback.matches.removeAll { retry.superseded.contains($0.id) }
         fallback.results.removeAll { retry.superseded.contains($0.id) }
-        guard let partial = retry.partial, LockScreenMatchState.make(snapshot: partial, now: now) != .noMatches else {
+        guard let partial, LockScreenMatchState.make(snapshot: partial, now: now) != .noMatches else {
             return .retry(snapshot: fallback, refreshAfter: retry.deadline)
         }
         return .retry(snapshot: partial, refreshAfter: retry.deadline, fallback: fallback)
@@ -211,13 +211,13 @@ actor WidgetRefreshCoordinator {
         if let task = pending[key] { return await task.value }
         let previous = retries[key]
         let cached = previous?.fallback ?? disk
-        let priorPartial = previous == nil ? envelope?.partial?.usingConfiguration(from: source) : previous?.partial
+        let priorPartial = previous?.fallback == nil ? envelope?.partial?.usingConfiguration(from: source) : previous?.partial
         let knownFinals = service.lockScreen
             ? (envelope?.completedIDs ?? []).union(previous?.completedIDs ?? []).union(cached.results.map(\.id))
             : []
         retries = retries.filter { !$0.key.hasPrefix(scope) || ($0.key == key && $0.value.deadline > now) }
         if let retry = retries[key] {
-            return retryOutcome(retry, now: now)
+            return retryOutcome(retry, cached: cached, partial: priorPartial, now: now)
         }
         let task = Task<WidgetRefreshOutcome, Never> {
             do {
@@ -267,8 +267,8 @@ actor WidgetRefreshCoordinator {
                         partial = retained
                     }
                 }
-                let retry = Retry(
-                    deadline: retryAfter, partial: partial, fallback: cached,
+                var retry = Retry(
+                    deadline: retryAfter, partial: partial, fallback: previous?.fallback,
                     superseded: (previous?.superseded ?? []).union(updated),
                     completedIDs: finals
                 )
@@ -276,10 +276,11 @@ actor WidgetRefreshCoordinator {
                     var filtered = cached
                     filtered.matches.removeAll { retry.superseded.contains($0.id) }
                     filtered.results.removeAll { retry.superseded.contains($0.id) }
-                    repository.store(filtered, for: source, completedIDs: finals, partial: partial)
+                    let saved = repository.store(filtered, for: source, completedIDs: finals, partial: partial)
+                    retry.fallback = saved ? nil : cached
                 }
                 self.retries[key] = retry
-                return self.retryOutcome(retry, now: now)
+                return self.retryOutcome(retry, cached: cached, partial: partial, now: now)
             }
         }
         pending[key] = task

@@ -672,17 +672,20 @@ final class WidgetRefreshTests: XCTestCase {
             snapshot: partial, now: kickoff, refreshDate: deadline, fallback: fallback
         )
         XCTAssertEqual(delayed.entries.first?.snapshot, cached)
+        var restored = cached
+        restored.matches = [liveMatch(score1: 3, score2: 1)]
+        XCTAssertTrue(repository.store(restored, for: source, partial: partial))
         let expired = await coordinator.refresh(repository: repository, service: service, now: kickoff)
-        XCTAssertEqual(expired, .retry(snapshot: cached, refreshAfter: deadline))
+        XCTAssertEqual(expired, .retry(snapshot: restored, refreshAfter: deadline))
         XCTAssertEqual(recorder.requestPaths.count, 3)
         let failed = await coordinator.refresh(repository: repository, service: service, now: deadline)
-        XCTAssertEqual(failed, .retry(snapshot: cached, refreshAfter: deadline.addingTimeInterval(300)))
+        XCTAssertEqual(failed, .retry(snapshot: restored, refreshAfter: deadline.addingTimeInterval(300)))
         let throttled = await coordinator.refresh(repository: repository, service: service, now: deadline.addingTimeInterval(1))
         XCTAssertEqual(throttled, failed)
         XCTAssertEqual(recorder.requestPaths.count, 6)
         let restarted = await WidgetRefreshCoordinator().refresh(repository: repository, service: service, now: deadline)
-        XCTAssertEqual(restarted.snapshot, cached)
-        XCTAssertEqual(repository.loadBestSnapshot(), cached)
+        XCTAssertEqual(restarted.snapshot, restored)
+        XCTAssertEqual(repository.loadBestSnapshot(), restored)
     }
 
     private func snapshot(
