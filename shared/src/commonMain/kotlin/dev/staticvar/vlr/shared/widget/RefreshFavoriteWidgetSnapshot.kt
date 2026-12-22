@@ -74,6 +74,8 @@ internal suspend fun UpcomingMatchesSnapshot.upcomingSchedule(
     currentCoroutineContext().ensureActive()
     if (favorites != ids) return candidates
     val fresh = candidates.associateBy { it.id }
-    matches.map { fresh[it.id] ?: it }
+    matches.map { cached ->
+      fresh[cached.id]?.takeUnless { cached.status == "LIVE" && it.status == "UPCOMING" } ?: cached
+    }
   }
 }
