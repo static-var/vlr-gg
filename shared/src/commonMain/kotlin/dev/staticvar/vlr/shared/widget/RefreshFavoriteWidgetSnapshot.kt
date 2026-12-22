@@ -29,9 +29,10 @@ public suspend fun refreshFavoriteWidgetSnapshot(
   val favorites = koin.get<FavoritesRepository>().observeDirectFavorites().first()
   val ids = favorites.widgetFavorites()
   val feed = if (hasMatchWidget && favorites.hasAny) koin.get<FavoriteWidgetRemote>().matchFeed(ids) else null
-  val candidates = feed?.takeIf { it.complete }?.matches
-  val schedule = previous.upcomingSchedule(ids, candidates, hasUpcomingWidget, feed?.matches.orEmpty()) {
-    koin.get<FavoriteMatchesRepository>().fetchForWidget(favorites.hasAny, includeResults = hasMatchWidget && candidates == null).map(MatchPreview::toWidgetMatch)
+  val (schedule, candidates) = previous.widgetFeeds(ids, feed, hasUpcomingWidget) {
+    koin.get<FavoriteMatchesRepository>()
+      .fetchForWidget(favorites.hasAny, includeResults = hasMatchWidget && feed?.complete != true)
+      .map(MatchPreview::toWidgetMatch)
   }
   val hidden = koin.get<SpoilerPreferencesRepository>().enabled.value
   val now = Clock.System.now().toEpochMilliseconds()
@@ -61,25 +62,28 @@ internal fun UpcomingMatchesSnapshot.withMatchFeed(now: Long): UpcomingMatchesSn
 internal suspend fun FavoriteMatchesRepository.fetchForWidget(hasFavorites: Boolean, includeResults: Boolean): List<MatchPreview> =
   if (hasFavorites) fetch(includeResults = includeResults).getOrThrow() else emptyList()
 
-internal suspend fun UpcomingMatchesSnapshot.upcomingSchedule(
+internal data class WidgetFeeds(
+  val schedule: List<UpcomingWidgetMatch>,
+  val candidates: List<UpcomingWidgetMatch>?,
+)
+
+internal suspend fun UpcomingMatchesSnapshot.widgetFeeds(
   ids: WidgetFavorites,
-  candidates: List<UpcomingWidgetMatch>?,
+  feed: EntityMatchFeed?,
   hasUpcomingWidget: Boolean,
-  partial: List<UpcomingWidgetMatch> = emptyList(),
   fetch: suspend () -> List<UpcomingWidgetMatch>,
-): List<UpcomingWidgetMatch> {
-  suspend fun aggregate() = fetch().resolveMatchRows(Clock.System.now().toEpochMilliseconds())
-  if (candidates != null && !hasUpcomingWidget) return candidates
+): WidgetFeeds {
+  val candidates = feed?.takeIf { it.complete }?.matches
+  if (candidates != null && !hasUpcomingWidget) return WidgetFeeds(candidates, candidates)
   return try {
-    aggregate()
+    WidgetFeeds(fetch().resolveMatchRows(Clock.System.now().toEpochMilliseconds()), candidates)
   } catch (error: Exception) {
     currentCoroutineContext().ensureActive()
-    if (candidates == null) return partial.ifEmpty { throw error }
-    if (favorites != ids) return candidates
-    val fresh = candidates.associateBy { it.id }
-    matches.map { cached ->
-      fresh[cached.id]?.mergeWith(cached) ?: cached
-    }
+    val usable = feed?.matches?.takeIf { feed.complete || it.isNotEmpty() } ?: throw error
+    if (!hasUpcomingWidget || favorites != ids) return WidgetFeeds(usable, usable)
+    val fresh = usable.associateBy { it.id }
+    val schedule = matches.map { cached -> fresh[cached.id]?.mergeWith(cached) ?: cached }
+    WidgetFeeds(schedule, usable)
   }
 }
 
