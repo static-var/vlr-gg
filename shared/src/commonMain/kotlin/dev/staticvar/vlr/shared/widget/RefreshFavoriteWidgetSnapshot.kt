@@ -41,6 +41,7 @@ public suspend fun refreshFavoriteWidgetSnapshot(
     hasFavorites = favorites.hasAny,
     matches = favoriteWidgetMatches(schedule, now, hidden),
     matchCandidates = candidates?.let { favoriteWidgetMatches(it, now, hidden) },
+    matchRefreshedAtEpochMillis = if (candidates != null) now else null,
     results = favoriteWidgetResults(candidates ?: schedule, hidden),
     favorites = ids,
     spoilersHidden = hidden,

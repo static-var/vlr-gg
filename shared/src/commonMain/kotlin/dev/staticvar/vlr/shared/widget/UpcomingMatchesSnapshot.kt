@@ -28,6 +28,7 @@ public data class UpcomingMatchesSnapshot(
   val results: List<UpcomingWidgetMatch> = emptyList(),
   /** The dedicated Favorite Match feed, independent of the Upcoming schedule. */
   val matchCandidates: List<UpcomingWidgetMatch>? = null,
+  val matchRefreshedAtEpochMillis: Long? = null,
 )
 
 @Serializable
