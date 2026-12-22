@@ -17,6 +17,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.glance.appwidget.updateAll
 import dev.staticvar.vlr.android.notifications.AndroidLiveNotificationAvailability
 import dev.staticvar.vlr.android.widget.FavoriteMatchWidgets
+import dev.staticvar.vlr.android.widget.FavoriteWidgetRefreshScheduler
 import dev.staticvar.vlr.android.widget.LegacyWidgetRefreshScheduler
 import dev.staticvar.vlr.android.widget.WidgetSnapshotStore
 import dev.staticvar.vlr.android.widget.favorite.requestFavoriteWidgetUpdate
@@ -89,6 +90,9 @@ class MainActivity : ComponentActivity() {
             try {
               if (WidgetSnapshotStore.writeIfChanged(applicationContext, snapshotJson)) {
                 requestFavoriteWidgetUpdate(applicationContext)
+                if (FavoriteMatchWidgets.hasMatch(applicationContext)) {
+                  FavoriteWidgetRefreshScheduler.refreshNow(applicationContext)
+                }
                 FavoriteMatchWidgets.updateAll(applicationContext)
                 ScoreWidget().updateAll(applicationContext)
               }

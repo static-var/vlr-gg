@@ -36,6 +36,16 @@ class FavoriteMatchStateTest {
   }
 
   @Test
+  fun `match widget uses its own candidates when the full schedule is also installed`() {
+    val schedule = listOf(upcoming("schedule", now + hour))
+    val live = upcoming("entity", now - hour).copy(status = "LIVE")
+    val both = snapshot(matches = schedule).copy(matchCandidates = listOf(live))
+    assertEquals(FavoriteMatchState.Live(live), favoriteMatchState(both, now))
+    assertEquals(schedule, both.matches)
+    assertEquals(FavoriteMatchState.NoMatches, favoriteMatchState(both.copy(matchCandidates = emptyList()), now))
+  }
+
+  @Test
   fun `recent result shows with the next upcoming match`() {
     val next = upcoming("next", now + hour)
     val newest = result("newest", now - 2 * hour)

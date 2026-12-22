@@ -20,8 +20,9 @@ public sealed interface FavoriteMatchState {
 public fun favoriteMatchState(snapshot: UpcomingMatchesSnapshot?, nowEpochMillis: Long): FavoriteMatchState {
   if (snapshot == null) return FavoriteMatchState.NeedsApp
   if (!snapshot.hasFavorites) return FavoriteMatchState.NoFavorites
-  snapshot.matches.firstOrNull { it.has(MatchStatus.LIVE) }?.let { return FavoriteMatchState.Live(it) }
-  val upcoming = snapshot.matches.firstOrNull { match ->
+  val matches = snapshot.matchCandidates ?: snapshot.matches
+  matches.firstOrNull { it.has(MatchStatus.LIVE) }?.let { return FavoriteMatchState.Live(it) }
+  val upcoming = matches.firstOrNull { match ->
     match.has(MatchStatus.UPCOMING) && match.startTimeEpochMillis.let { it == null || it > nowEpochMillis }
   }
   val windowStart = nowEpochMillis - CompletedWindowMillis

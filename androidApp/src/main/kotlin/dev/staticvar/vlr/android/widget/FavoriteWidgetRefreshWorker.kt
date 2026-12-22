@@ -30,7 +30,11 @@ internal class FavoriteWidgetRefreshWorker(
     if (parseWidgetSnapshot(currentJson, KoinPlatform.getKoin().get<Json>()) == null) return Result.failure()
 
     return try {
-      val refreshedJson = refreshFavoriteWidgetSnapshot(currentJson)
+      val refreshedJson = refreshFavoriteWidgetSnapshot(
+        currentJson,
+        hasMatchWidget = FavoriteMatchWidgets.hasMatch(applicationContext),
+        hasUpcomingWidget = FavoriteMatchWidgets.hasUpcoming(applicationContext),
+      )
       when (WidgetSnapshotStore.replaceIfUnchanged(applicationContext, currentJson, refreshedJson)) {
         SnapshotReplaceResult.WRITTEN -> {
           FavoriteMatchWidgets.updateAll(applicationContext)

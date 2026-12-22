@@ -50,12 +50,13 @@ internal object FavoriteMatchWidgets {
     FavoriteMatchWidget().updateAll(context)
   }
 
-  fun hasInstalledWidgets(context: Context): Boolean {
-    val manager = AppWidgetManager.getInstance(context)
-    return listOf(
-      UpcomingFavoritesWidgetReceiver::class.java,
-      SmallUpcomingFavoritesWidgetReceiver::class.java,
-      FavoriteMatchWidgetReceiver::class.java,
-    ).any { receiver -> manager.getAppWidgetIds(ComponentName(context, receiver)).isNotEmpty() }
-  }
+  fun hasInstalledWidgets(context: Context): Boolean = hasMatch(context) || hasUpcoming(context)
+
+  fun hasMatch(context: Context): Boolean = installed(context, FavoriteMatchWidgetReceiver::class.java)
+
+  fun hasUpcoming(context: Context): Boolean =
+    installed(context, UpcomingFavoritesWidgetReceiver::class.java) || installed(context, SmallUpcomingFavoritesWidgetReceiver::class.java)
+
+  private fun installed(context: Context, receiver: Class<*>): Boolean =
+    AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, receiver)).isNotEmpty()
 }
