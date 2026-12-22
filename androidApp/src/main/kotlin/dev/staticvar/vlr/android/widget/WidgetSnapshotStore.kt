@@ -26,8 +26,12 @@ internal object WidgetSnapshotStore {
   private val writeLock = Any()
   private val revisionFlow = MutableStateFlow(0L)
 
-  /** Bumps after every write, so open widget sessions know to read the snapshot again. */
+  /** Open widget sessions reload on writes and when a failed refresh requires a new projection. */
   val revisions: StateFlow<Long> = revisionFlow.asStateFlow()
+
+  fun invalidateDisplay() {
+    revisionFlow.update { it + 1 }
+  }
 
   suspend fun writeIfChanged(context: Context, json: String): Boolean =
     withContext(Dispatchers.IO) {
@@ -42,7 +46,7 @@ internal object WidgetSnapshotStore {
           }
 
           atomicFile.write(bytes)
-          revisionFlow.update { it + 1 }
+          invalidateDisplay()
           true
         }
       } catch (error: IOException) {
@@ -90,18 +94,33 @@ internal object WidgetSnapshotStore {
     }
     val scheduleTime = cached.scheduleRefreshedAtEpochMillis
     val patchTime = cached.schedulePatchedAtEpochMillis
+    val mergePatches = replacesPartial && useFeed && current.schedulePatchedAtEpochMillis != null &&
+      cached.scheduleRefreshedAtEpochMillis == current.scheduleRefreshedAtEpochMillis
     val useSchedule = when {
       !sameSchedule -> false
       patchTime == null -> fresh(scheduleTime) && (scheduleTime ?: 0) > (current.scheduleRefreshedAtEpochMillis ?: 0)
       !fresh(patchTime) -> false
-      expected == null -> true
+      expected == null || mergePatches -> true
       else -> useFeed && expected.matches == current.matches &&
         expected.schedulePatchedAtEpochMillis == current.schedulePatchedAtEpochMillis
     }
     if (!useSchedule && !useFeed) return null
+    val matches = when {
+      !useSchedule -> current.matches
+      mergePatches && expected != null && patchTime != null -> {
+        // Keep removals from either patch and retain partial updates to rows the complete worker did not change.
+        val original = expected.matches.associateBy { it.id }
+        val partial = current.matches.associateBy { it.id }
+        cached.matches.mapNotNull { row ->
+          val existing = partial[row.id] ?: return@mapNotNull null
+          if (row == original[row.id]) existing else row
+        }
+      }
+      else -> cached.matches
+    }
     return codec.encodeToString(
       current.copy(
-        matches = if (useSchedule) cached.matches else current.matches,
+        matches = matches,
         foregroundScheduleDigest = foreground,
         scheduleRefreshedAtEpochMillis = if (useSchedule) scheduleTime else current.scheduleRefreshedAtEpochMillis,
         schedulePatchedAtEpochMillis = if (useSchedule) patchTime else current.schedulePatchedAtEpochMillis,
@@ -132,7 +151,7 @@ internal object WidgetSnapshotStore {
           current == updated -> SnapshotReplaceResult.UNCHANGED
           else -> {
             atomicFile.write(updated.toByteArray(Charsets.UTF_8))
-            revisionFlow.update { it + 1 }
+            invalidateDisplay()
             SnapshotReplaceResult.WRITTEN
           }
         }
