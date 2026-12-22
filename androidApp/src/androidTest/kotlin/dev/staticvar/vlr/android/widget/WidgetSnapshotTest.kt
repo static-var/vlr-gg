@@ -518,6 +518,20 @@ class WidgetSnapshotTest {
     suspend fun write(value: UpcomingMatchesSnapshot) =
       WidgetSnapshotStore.writeIfChanged(context, json.encodeToString(value))
     try {
+      val app = source.copy(matches = emptyList())
+      val confirmation = now - 29 * 60 * 1000L
+      val schedule = source.copy(savedAtEpochMillis = confirmation, scheduleRefreshedAtEpochMillis = confirmation)
+      val initial = json.encodeToString(app.copy(savedAtEpochMillis = expired))
+      file.writeText(initial)
+      assertEquals(
+        SnapshotReplaceResult.WRITTEN,
+        WidgetSnapshotStore.replaceIfUnchanged(context, initial, json.encodeToString(schedule)),
+      )
+      write(app.copy(theme = app.theme.copy(monospace = true)))
+      assertEquals(listOf(live), read().matches)
+      assertEquals(confirmation, read().carriedLiveSince[live.id])
+      file.delete()
+
       val other = live.copy(id = "602", status = "UPCOMING", startTimeEpochMillis = expired + 1000)
       write(source.copy(matches = listOf(live, other)))
       val workerRow = live.copy(stage = "Final", score1 = 3)
@@ -619,7 +633,10 @@ class WidgetSnapshotTest {
         assertEquals(five, stored.results)
         assertEquals(six.completedMatchIds + second.id, stored.completedMatchIds)
       }
-      for ((a, b) in listOf(earlier to conflicting, conflicting to earlier)) {
+      val firstFeed = earlier.copy(schedulePatchedAtEpochMillis = null)
+      val secondFeed = conflicting.copy(schedulePatchedAtEpochMillis = null)
+      val orders = listOf(earlier to conflicting, conflicting to earlier, firstFeed to secondFeed, secondFeed to firstFeed)
+      for ((a, b) in orders) {
         file.writeText(base)
         assertEquals(SnapshotReplaceResult.WRITTEN, commit(a))
         assertEquals(SnapshotReplaceResult.WRITTEN, commit(b))

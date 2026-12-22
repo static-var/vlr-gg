@@ -151,11 +151,12 @@ internal object WidgetSnapshotStore {
     val partialAfterComplete = stalePartial && !current.partialMatchFeed && fresh(current.matchRefreshedAtEpochMillis)
     val newFinals = cached.finalIds() - current.finalIds()
     val completeAfterComplete = expected != null && !current.partialMatchFeed && !cached.partialMatchFeed &&
-      sameSchedule && fresh(patchTime) && fresh(current.schedulePatchedAtEpochMillis) &&
-      cached.scheduleRefreshedAtEpochMillis == current.scheduleRefreshedAtEpochMillis &&
+      current.matchCandidates != null && cached.matchCandidates != null &&
+      expected.matchRefreshedAtEpochMillis != current.matchRefreshedAtEpochMillis &&
       fresh(current.matchRefreshedAtEpochMillis) && fresh(cached.matchRefreshedAtEpochMillis) &&
       (useFeed || newFinals.isNotEmpty())
-    val mergePatches = ((replacesPartial && useFeed) || partialAfterComplete || completeAfterComplete) &&
+    val mergePatches = ((replacesPartial && useFeed) || partialAfterComplete ||
+      (completeAfterComplete && fresh(current.schedulePatchedAtEpochMillis))) &&
       current.schedulePatchedAtEpochMillis != null &&
       cached.scheduleRefreshedAtEpochMillis == current.scheduleRefreshedAtEpochMillis
     val useSchedule = when {
@@ -171,10 +172,11 @@ internal object WidgetSnapshotStore {
     }
     val carried = when {
       useFeed -> cached.carriedLiveSince
+      expected == null && useSchedule && current.matchCandidates == null -> cached.liveConfirmations(cached)
       expected == null && current.matchCandidates == null -> current.liveConfirmations(cached)
       else -> current.carriedLiveSince
     }
-    if (!useSchedule && !useFeed && carried == current.carriedLiveSince) return null
+    if (!useSchedule && !useFeed && !completeAfterComplete && carried == current.carriedLiveSince) return null
     val selected = if (useFeed) cached else current
     val otherFeed = if (useFeed) current else cached
     val finals = if (completeAfterComplete) selected.results + otherFeed.results else emptyList()
@@ -198,7 +200,7 @@ internal object WidgetSnapshotStore {
     }
     return codec.encodeToString(
       current.copy(
-        matches = matches,
+        matches = matches.filterNot { it.id in finishedIds },
         foregroundScheduleDigest = foreground,
         foregroundLiveScores = when {
           current.spoilersHidden -> null
