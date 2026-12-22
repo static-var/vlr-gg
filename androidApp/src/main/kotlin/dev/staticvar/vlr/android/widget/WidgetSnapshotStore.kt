@@ -75,6 +75,21 @@ internal object WidgetSnapshotStore {
     return if (partialMatchFeed) partialBaseEpochMillis else matchRefreshedAtEpochMillis
   }
 
+  private fun UpcomingMatchesSnapshot.liveConfirmations(previous: UpcomingMatchesSnapshot): Map<String, Long> {
+    val priorRows = previous.matches.associateBy { it.id }
+    val confirmed = previous.matchCandidates.orEmpty().filter { it.status == "LIVE" }.mapTo(mutableSetOf()) { it.id }
+    return buildMap {
+      for (row in matches) {
+        if (row.status != "LIVE" || priorRows[row.id] != row) continue
+        val time = previous.carriedLiveSince[row.id]
+          ?: previous.matchRefreshedAtEpochMillis?.takeIf { row.id in confirmed }
+          ?: previous.scheduleRefreshedAtEpochMillis
+          ?: previous.savedAtEpochMillis
+        put(row.id, time)
+      }
+    }
+  }
+
   private fun mergeSnapshot(schedule: String, feed: String, expectedJson: String? = null): String? {
     val cached = parseUpcomingMatchesSnapshot(feed, codec) ?: return null
     val current = parseUpcomingMatchesSnapshot(schedule, codec) ?: return null
@@ -106,7 +121,8 @@ internal object WidgetSnapshotStore {
     val scheduleTime = cached.scheduleRefreshedAtEpochMillis
     val patchTime = cached.schedulePatchedAtEpochMillis
     val partialAfterComplete = stalePartial && !current.partialMatchFeed && fresh(current.matchRefreshedAtEpochMillis)
-    val mergePatches = ((replacesPartial && useFeed) || partialAfterComplete) &&
+    val completeAfterComplete = expected != null && !current.partialMatchFeed && !cached.partialMatchFeed && useFeed
+    val mergePatches = ((replacesPartial && useFeed) || partialAfterComplete || completeAfterComplete) &&
       current.schedulePatchedAtEpochMillis != null &&
       cached.scheduleRefreshedAtEpochMillis == current.scheduleRefreshedAtEpochMillis
     val useSchedule = when {
@@ -120,16 +136,25 @@ internal object WidgetSnapshotStore {
       else -> useFeed && expected.matches == current.matches &&
         expected.schedulePatchedAtEpochMillis == current.schedulePatchedAtEpochMillis
     }
-    if (!useSchedule && !useFeed) return null
+    val carried = when {
+      useFeed -> cached.carriedLiveSince
+      expected == null && current.matchCandidates == null -> current.liveConfirmations(cached)
+      else -> current.carriedLiveSince
+    }
+    if (!useSchedule && !useFeed && carried == current.carriedLiveSince) return null
     val matches = when {
       !useSchedule -> current.matches
       mergePatches && expected != null && patchTime != null -> {
-        // Apply partial changes only where the complete refresh left the original row unchanged.
+        // Prefer the complete or newer feed and keep independent changes from the other patch.
         val original = expected.matches.associateBy { it.id }
         val complete = if (partialAfterComplete) current else cached
-        val partial = (if (partialAfterComplete) cached else current).matches.associateBy { it.id }
+        val other = (if (partialAfterComplete) cached else current).matches.associateBy { it.id }
         val merged = complete.matches.mapNotNull { row ->
-          if (row == original[row.id]) partial[row.id] else row
+          when {
+            completeAfterComplete && current.results.any { it.id == row.id } -> null
+            row == original[row.id] -> other[row.id]
+            else -> row
+          }
         }
         favoriteWidgetMatches(merged, now, current.spoilersHidden)
       }
@@ -153,7 +178,7 @@ internal object WidgetSnapshotStore {
           else -> cached.partialBaseEpochMillis
         },
         partialMatchFeed = if (useFeed) cached.partialMatchFeed else current.partialMatchFeed,
-        carriedLiveSince = if (useFeed) cached.carriedLiveSince else current.carriedLiveSince,
+        carriedLiveSince = carried,
         results = if (useFeed) cached.results else current.results,
         matchRefreshedAtEpochMillis = if (useFeed) cached.matchRefreshedAtEpochMillis else current.matchRefreshedAtEpochMillis,
       ),

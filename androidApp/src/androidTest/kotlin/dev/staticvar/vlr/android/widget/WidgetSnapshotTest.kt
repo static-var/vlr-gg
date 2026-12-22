@@ -8,10 +8,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.staticvar.vlr.domain.model.MatchPreview
 import dev.staticvar.vlr.domain.model.MatchStatus
 import dev.staticvar.vlr.domain.model.TeamPreview
+import dev.staticvar.vlr.shared.widget.FavoriteMatchState
 import dev.staticvar.vlr.shared.widget.UpcomingMatchesSnapshot
 import dev.staticvar.vlr.shared.widget.UpcomingWidgetMatch
 import dev.staticvar.vlr.shared.widget.WidgetFavorites
 import dev.staticvar.vlr.shared.widget.WidgetTheme
+import dev.staticvar.vlr.shared.widget.favoriteMatchState
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -491,6 +493,86 @@ class WidgetSnapshotTest {
       assertEquals(SnapshotReplaceResult.STALE, commit(delayed))
       assertEquals(finished.results, read().results)
       assertEquals(complete.matches, read().matches)
+    } finally {
+      if (previous == null) file.delete() else file.writeText(previous)
+    }
+  }
+
+  @Test
+  fun metadataWritesDoNotRenewExpiredLiveScores() = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val previous = WidgetSnapshotStore.read(context)
+    val file = context.getFileStreamPath("upcoming_matches_widget.json")
+    val now = System.currentTimeMillis()
+    val expired = now - 31 * 60 * 1000L
+    val live = UpcomingWidgetMatch("601", "Cup", "A", "B", status = "LIVE", score1 = 1)
+    val source = UpcomingMatchesSnapshot(
+      savedAtEpochMillis = now,
+      clientId = "expiry-test",
+      hasFavorites = true,
+      favorites = WidgetFavorites(teamIds = listOf("11")),
+      matches = listOf(live),
+      theme = WidgetTheme(0, 1, 2, 3, 4, 5, false),
+    )
+    fun read() = json.decodeFromString<UpcomingMatchesSnapshot>(requireNotNull(WidgetSnapshotStore.read(context)))
+    suspend fun write(value: UpcomingMatchesSnapshot) =
+      WidgetSnapshotStore.writeIfChanged(context, json.encodeToString(value))
+    try {
+      write(source.copy(matchCandidates = listOf(live), matchRefreshedAtEpochMillis = expired))
+      write(source.copy(theme = source.theme.copy(monospace = true)))
+      assertEquals(expired, read().carriedLiveSince[live.id])
+      write(source)
+      assertEquals(FavoriteMatchState.NoMatches, favoriteMatchState(read(), now))
+      val updated = live.copy(score1 = 2)
+      write(source.copy(matches = listOf(updated)))
+      assertEquals(FavoriteMatchState.Live(updated), favoriteMatchState(read(), now))
+    } finally {
+      if (previous == null) file.delete() else file.writeText(previous)
+    }
+  }
+
+  @Test
+  fun concurrentCompleteFallbacksKeepBothCompletionsInEitherOrder() = runBlocking {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val previous = WidgetSnapshotStore.read(context)
+    val file = context.getFileStreamPath("upcoming_matches_widget.json")
+    val now = System.currentTimeMillis()
+    val first = UpcomingWidgetMatch("701", "Cup", "A", "B", status = "LIVE")
+    val second = first.copy(id = "702")
+    val source = UpcomingMatchesSnapshot(
+      savedAtEpochMillis = now - 3000,
+      clientId = "complete-test",
+      hasFavorites = true,
+      favorites = WidgetFavorites(teamIds = listOf("11", "12")),
+      matches = listOf(first, second),
+      theme = WidgetTheme(0, 1, 2, 3, 4, 5, false),
+    )
+    val base = json.encodeToString(source)
+    val earlier = source.copy(
+      matches = listOf(second),
+      matchCandidates = listOf(second),
+      results = listOf(first.copy(status = "COMPLETED")),
+      schedulePatchedAtEpochMillis = now - 1000,
+      matchRefreshedAtEpochMillis = now - 1000,
+    )
+    val later = earlier.copy(
+      matches = emptyList(),
+      matchCandidates = emptyList(),
+      results = earlier.results + second.copy(status = "COMPLETED"),
+      schedulePatchedAtEpochMillis = now,
+      matchRefreshedAtEpochMillis = now,
+    )
+    suspend fun commit(value: UpcomingMatchesSnapshot) =
+      WidgetSnapshotStore.replaceIfUnchanged(context, base, json.encodeToString(value))
+    try {
+      for ((a, b) in listOf(earlier to later, later to earlier)) {
+        file.writeText(base)
+        assertEquals(SnapshotReplaceResult.WRITTEN, commit(a))
+        assertEquals(if (b == later) SnapshotReplaceResult.WRITTEN else SnapshotReplaceResult.STALE, commit(b))
+        val stored = json.decodeFromString<UpcomingMatchesSnapshot>(requireNotNull(WidgetSnapshotStore.read(context)))
+        assertTrue(stored.matches.isEmpty())
+        assertEquals(later.results, stored.results)
+      }
     } finally {
       if (previous == null) file.delete() else file.writeText(previous)
     }
