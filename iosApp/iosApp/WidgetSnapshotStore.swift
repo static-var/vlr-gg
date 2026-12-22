@@ -18,6 +18,7 @@ enum WidgetSnapshotStore {
                         var updated = snapshot
                         updated.spoilersHidden = enabled
                         updated.matches = enabled ? matches.map { $0.withoutScores() } : matches
+                        if enabled { updated.results = snapshot.results.map { $0.withoutScores() } }
                         try JSONEncoder().encode(updated).write(to: url, options: .atomic)
                     }
                     reloadHomeWidgets()

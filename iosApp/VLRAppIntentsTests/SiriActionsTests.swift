@@ -65,6 +65,8 @@ final class SiriActionsTests: XCTestCase {
          "favorites":{"matchIds":["42"],"teamIds":[],"eventIds":[],"playerIds":[]},
          "matches":[{"id":"42","event":"Final","team1":"Alpha","team2":"Bravo",
          "startTimeEpochMillis":null,"status":"LIVE","score1":13,"score2":7,"format":"BO3","stage":""}],
+         "results":[{"id":"41","event":"Final","team1":"Alpha","team2":"Bravo",
+         "status":"COMPLETED","score1":2,"score2":1,"format":"BO3","stage":""}],
          "theme":{"background":0,"surface":0,"accent":0,"content":0,"secondary":0,"border":0,"monospace":false}}
         """.utf8)
         let source = try JSONDecoder().decode(VLR.UpcomingMatchesSnapshot.self, from: data)
@@ -75,6 +77,9 @@ final class SiriActionsTests: XCTestCase {
         XCTAssertTrue(hidden.spoilersHidden)
         XCTAssertNil(hidden.matches.first?.score1)
         XCTAssertNil(hidden.matches.first?.score2)
+        XCTAssertEqual(hidden.results.first?.id, "41")
+        XCTAssertNil(hidden.results.first?.score1)
+        XCTAssertNil(hidden.results.first?.score2)
         XCTAssertEqual(hidden.savedAtEpochMillis, 123)
         XCTAssertEqual(hidden.favorites.matchIds, ["42"])
         try await WidgetSnapshotStore.setSpoilersHidden(false, matchesJSON: matchesJSON, snapshotURL: url)
