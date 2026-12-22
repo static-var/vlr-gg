@@ -459,6 +459,8 @@ final class WidgetRefreshTests: XCTestCase {
                     {"vlr_match_id":"43","status":"live","teams":[{"name":"Alpha","score":1},{"name":"Beta","score":0}]},
                     {"vlr_match_id":"43","status":"live","start_time":"2027-01-15T16:00:00Z","teams":[{"name":"Alpha","score":1},{"name":"Beta","score":0}]}
                 ],"upcoming":[
+                    {"vlr_match_id":"46","status":"upcoming","teams":[]},
+                    {"vlr_match_id":"46","status":"upcoming","teams":[],"start_time":"2027-01-15T16:00:00Z"},
                     {"vlr_match_id":"45","status":"upcoming","start_time":"2027-01-15T14:00:00Z","teams":[]},
                     {"vlr_match_id":"44","status":"upcoming","teams":[{"name":"Alpha"},{"name":"Beta"}]},
                     {"vlr_match_id":"44","status":"upcoming","start_time":"2027-01-15T15:00:00Z","teams":[]},
@@ -495,6 +497,17 @@ final class WidgetRefreshTests: XCTestCase {
             _ = try await WidgetRefreshService(api: recorder.client(), lockScreen: true).refresh(source: source)
             XCTAssertEqual(recorder.requestPaths.sorted(), (rows == "[]" ? [event, path] : [event, path, favoriteMatchesPath]).sorted())
         }
+    }
+
+    func testFailedAggregatePreservesLiveRowsFromOtherFavorites() async throws {
+        let source = snapshot(favorites: .init(matchIds: [], teamIds: ["88"], eventIds: ["77"], playerIds: []))
+        let recorder = RequestRecorder(responses: [
+            "/api/v1/widgets/events/77": .ok(#"{"event_id":"77","name":"Cup","status":"ongoing","live":[{"vlr_match_id":"43","status":"live","teams":[]}]}"#),
+            "/api/v1/widgets/teams/88": .ok(#"{"team_id":"88","name":"Alpha","recent":[{"status":"completed","side":2,"teams":[{},{}]}]}"#)
+        ])
+        let updated = try await WidgetRefreshService(api: recorder.client(), lockScreen: true).refresh(source: source)
+        XCTAssertEqual(recorder.requestPaths.last, favoriteMatchesPath)
+        XCTAssertEqual(updated.matches.map(\.id), ["43"])
     }
 
     private func snapshot(

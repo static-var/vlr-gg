@@ -215,7 +215,7 @@ struct WidgetRefreshService {
         self.lockScreen = lockScreen
     }
 
-    private func entityMatches(_ favorites: WidgetFavoriteIDs) async throws -> [UpcomingMatch]? {
+    private func entityMatches(_ favorites: WidgetFavoriteIDs) async throws -> (matches: [UpcomingMatch], needsFallback: Bool)? {
         let teams = Set(favorites.teamIds)
         let events = Set(favorites.eventIds)
         guard favorites.matchIds.isEmpty, favorites.playerIds.isEmpty,
@@ -248,11 +248,18 @@ struct WidgetRefreshService {
                 }
             }
             var batches: [(String, [UpcomingMatch?])] = []
-            for try await batch in group { batches.append(batch) }
-            guard !batches.contains(where: { _, rows in !rows.isEmpty && rows.allSatisfy { $0 == nil } }) else {
-                return nil
+            var needsFallback = false
+            while let result = await group.nextResult() {
+                try Task.checkCancellation()
+                switch result {
+                case .success(let batch):
+                    batches.append(batch)
+                    if !batch.1.isEmpty && batch.1.allSatisfy({ $0 == nil }) { needsFallback = true }
+                case .failure:
+                    needsFallback = true
+                }
             }
-            return batches.sorted { $0.0 < $1.0 }.flatMap(\.1).compactMap { $0 }
+            return (batches.sorted { $0.0 < $1.0 }.flatMap(\.1).compactMap { $0 }, needsFallback)
         }
     }
 
@@ -264,15 +271,22 @@ struct WidgetRefreshService {
             throw WidgetRefreshError.invalidResponse
         }
 
+        let entities = lockScreen ? try await entityMatches(source.favorites) : nil
         let candidates: [UpcomingMatch]
-        if lockScreen, let matches = try? await entityMatches(source.favorites) {
-            candidates = matches
+        if let entities, !entities.needsFallback {
+            candidates = entities.matches
         } else {
             try Task.checkCancellation()
-            let remote: [RemoteMatchPreview] = try await api.get(
-                "/api/v1/favorites/\(source.clientId)/matches?include_results=\(lockScreen)"
-            )
-            candidates = remote.compactMap { $0.widgetMatch(lockScreen: lockScreen) }
+            do {
+                let remote: [RemoteMatchPreview] = try await api.get(
+                    "/api/v1/favorites/\(source.clientId)/matches?include_results=\(lockScreen)"
+                )
+                candidates = remote.compactMap { $0.widgetMatch(lockScreen: lockScreen) }
+            } catch {
+                try Task.checkCancellation()
+                guard let entities, !entities.matches.isEmpty else { throw error }
+                candidates = entities.matches
+            }
         }
         let matches: [UpcomingMatch]
         if lockScreen {
@@ -289,6 +303,9 @@ struct WidgetRefreshService {
                 guard var best = eligible.max(by: { $0.feedPriority < $1.feedPriority }) else { return nil }
                 if best.status == .upcoming, best.startTime == nil {
                     best.startTimeEpochMillis = eligible.compactMap(\.startTimeEpochMillis).min()
+                    if best.startTime == nil && rows.contains(where: { $0.status == .upcoming && $0.startTime != nil }) {
+                        return nil
+                    }
                 }
                 if best.status == .completed, best.startTime == nil {
                     best.startTimeEpochMillis = rows.compactMap { row in
