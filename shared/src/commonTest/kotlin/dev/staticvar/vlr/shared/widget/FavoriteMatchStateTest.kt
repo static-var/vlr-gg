@@ -9,6 +9,7 @@ import dev.staticvar.vlr.domain.model.MatchStatus
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.time.Instant
 
 class FavoriteMatchStateTest {
@@ -37,6 +38,18 @@ class FavoriteMatchStateTest {
     }.schedule
     assertEquals(listOf(later), favoriteWidgetMatches(rows, now, false))
     assertEquals(listOf(finished), favoriteWidgetResults(rows, false))
+  }
+
+  @Test
+  fun failedAggregateCannotReplaceCacheWithUndisplayablePartialResults() = runTest {
+    val cached = snapshot(listOf(upcoming("next", Long.MAX_VALUE)))
+    for (start in listOf(null, 10L)) {
+      val feed = EntityMatchFeed(listOf(result("old", start)), false)
+      val failure = assertFailsWith<IllegalStateException> {
+        cached.widgetFeeds(cached.favorites, feed, true) { error("offline") }
+      }
+      assertEquals("offline", failure.message)
+    }
   }
 
   @Test
