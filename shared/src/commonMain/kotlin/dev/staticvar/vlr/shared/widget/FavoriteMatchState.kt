@@ -17,14 +17,18 @@ public sealed interface FavoriteMatchState {
   public data object NeedsApp : FavoriteMatchState
 }
 
+public fun UpcomingMatchesSnapshot.liveExpiryEpochMillis(matchId: String): Long? {
+  val confirmed = carriedLiveSince[matchId] ?: matchRefreshedAtEpochMillis
+    ?: savedAtEpochMillis.takeIf { it > 0 } ?: return null
+  return confirmed + CarriedLiveWindowMillis
+}
+
 public fun favoriteMatchState(snapshot: UpcomingMatchesSnapshot?, nowEpochMillis: Long): FavoriteMatchState {
   if (snapshot == null) return FavoriteMatchState.NeedsApp
   if (!snapshot.hasFavorites) return FavoriteMatchState.NoFavorites
   val matches = snapshot.matchCandidates ?: snapshot.matches
   matches.firstOrNull { match ->
-    val confirmed = snapshot.carriedLiveSince[match.id] ?: snapshot.matchRefreshedAtEpochMillis
-      ?: snapshot.savedAtEpochMillis.takeIf { it > 0 }
-    match.has(MatchStatus.LIVE) && (confirmed == null || nowEpochMillis - confirmed < CarriedLiveWindowMillis)
+    match.has(MatchStatus.LIVE) && nowEpochMillis < (snapshot.liveExpiryEpochMillis(match.id) ?: Long.MAX_VALUE)
   }?.let { return FavoriteMatchState.Live(it) }
   val upcoming = matches.firstOrNull { match ->
     match.has(MatchStatus.UPCOMING) && match.startTimeEpochMillis.let { it == null || it > nowEpochMillis }

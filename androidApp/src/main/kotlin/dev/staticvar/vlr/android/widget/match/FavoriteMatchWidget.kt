@@ -27,6 +27,7 @@ import dev.staticvar.vlr.android.widget.parseUpcomingMatchesSnapshot
 import dev.staticvar.vlr.shared.widget.FavoriteMatchState
 import dev.staticvar.vlr.shared.widget.UpcomingWidgetMatch
 import dev.staticvar.vlr.shared.widget.favoriteMatchState
+import dev.staticvar.vlr.shared.widget.liveExpiryEpochMillis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
@@ -65,8 +66,11 @@ internal class FavoriteMatchWidget : GlanceAppWidget() {
       WidgetSnapshotStore.read(context)?.let { parseUpcomingMatchesSnapshot(it, json) }
     }
     val now = System.currentTimeMillis()
-    return FavoriteMatchText(context.localized())
-      .copy(favoriteMatchState(snapshot, now), snapshot?.spoilersHidden == true, now)
+    val state = favoriteMatchState(snapshot, now)
+    if (state is FavoriteMatchState.Live) {
+      snapshot?.liveExpiryEpochMillis(state.match.id)?.let { FavoriteMatchExpiryWorker.schedule(context, it) }
+    }
+    return FavoriteMatchText(context.localized()).copy(state, snapshot?.spoilersHidden == true, now)
   }
 
   override suspend fun providePreview(context: Context, widgetCategory: Int) {
