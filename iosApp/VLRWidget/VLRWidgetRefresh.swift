@@ -300,7 +300,12 @@ struct WidgetRefreshService {
                     case .live: return true
                     }
                 }
-                guard var best = eligible.max(by: { $0.feedPriority < $1.feedPriority }) else { return nil }
+                let pastKickoff = rows.compactMap { row -> Int64? in
+                    guard let start = row.startTime, start <= now else { return nil }
+                    return row.startTimeEpochMillis
+                }.max()
+                let ranked = pastKickoff == nil ? eligible.filter { $0.status != .completed } : eligible
+                guard var best = ranked.max(by: { $0.feedPriority < $1.feedPriority }) else { return nil }
                 if best.status == .upcoming, best.startTime == nil {
                     best.startTimeEpochMillis = eligible.compactMap(\.startTimeEpochMillis).min()
                     if best.startTime == nil && rows.contains(where: { $0.status == .upcoming && $0.startTime != nil }) {
@@ -308,10 +313,7 @@ struct WidgetRefreshService {
                     }
                 }
                 if best.status == .completed, best.startTime == nil {
-                    best.startTimeEpochMillis = rows.compactMap { row in
-                        guard let start = row.startTime, start <= now else { return nil }
-                        return row.startTimeEpochMillis
-                    }.max()
+                    best.startTimeEpochMillis = pastKickoff
                 }
                 return best
             }.sorted { left, right in

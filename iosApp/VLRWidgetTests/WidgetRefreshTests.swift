@@ -499,6 +499,22 @@ final class WidgetRefreshTests: XCTestCase {
         }
     }
 
+    func testUndatedFinalDoesNotHideLiveMatchWithoutKickoff() async throws {
+        let source = snapshot(favorites: .init(matchIds: [], teamIds: [], eventIds: ["77"], playerIds: []))
+        let recorder = RequestRecorder(responses: [
+            "/api/v1/widgets/events/77": .ok("""
+                {"event_id":"77","name":"Cup","status":"ongoing",
+                 "live":[{"vlr_match_id":"43","status":"live","teams":[]}],
+                 "recent":[{"vlr_match_id":"43","status":"completed","teams":[]}]}
+                """)
+        ])
+        let updated = try await WidgetRefreshService(api: recorder.client(), lockScreen: true).refresh(source: source)
+        guard case .live(let match) = LockScreenMatchState.make(snapshot: updated, now: .now) else {
+            return XCTFail("Expected live match")
+        }
+        XCTAssertEqual(match.id, "43")
+    }
+
     func testFailedAggregatePreservesLiveRowsFromOtherFavorites() async throws {
         let source = snapshot(favorites: .init(matchIds: [], teamIds: ["88"], eventIds: ["77"], playerIds: []))
         let recorder = RequestRecorder(responses: [
