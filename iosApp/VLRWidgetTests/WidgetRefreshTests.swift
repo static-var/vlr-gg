@@ -602,6 +602,11 @@ final class WidgetRefreshTests: XCTestCase {
             repository: unwritable, service: WidgetRefreshService(api: successful.client(), lockScreen: true), now: deadline
         )
         XCTAssertEqual(retried.snapshot?.matches, [])
+        let repeated = await memory.refresh(
+            repository: unwritable, service: WidgetRefreshService(api: successful.client(), lockScreen: true),
+            now: deadline.addingTimeInterval(1800)
+        )
+        XCTAssertEqual(repeated.snapshot?.matches, [])
     }
 
     func testPartialRefreshFallsBackToCacheAtKickoffBeforeRetry() async throws {

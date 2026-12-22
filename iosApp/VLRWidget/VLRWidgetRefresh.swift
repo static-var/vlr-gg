@@ -232,6 +232,12 @@ actor WidgetRefreshCoordinator {
                     return .available(snapshot: snapshot, refreshAfter: snapshot.refreshDate)
                 }
                 if repository.loadSource()?.sourceSignature == source.sourceSignature {
+                    if service.lockScreen {
+                        self.retries[key] = Retry(
+                            deadline: now, partial: refreshed,
+                            superseded: confirmed.union(refreshed.matches.map(\.id)), completedIDs: confirmed
+                        )
+                    }
                     return .available(snapshot: refreshed, refreshAfter: refreshed.refreshDate)
                 }
                 let retryAfter = now.addingTimeInterval(Self.retryInterval)
