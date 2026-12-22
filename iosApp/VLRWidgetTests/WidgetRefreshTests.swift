@@ -557,8 +557,17 @@ final class WidgetRefreshTests: XCTestCase {
         XCTAssertEqual(deadline, now.addingTimeInterval(300))
         XCTAssertGreaterThan(try XCTUnwrap(fallback).refreshDate, deadline)
         XCTAssertTrue(repository.store(cached, for: source, partial: cached))
+        let home = RequestRecorder(responses: [:])
+        _ = await coordinator.refresh(
+            repository: repository, service: WidgetRefreshService(api: home.client()), now: now.addingTimeInterval(1)
+        )
+        XCTAssertEqual(home.requestPaths.count, 1)
         let replacement = await coordinator.refresh(repository: repository, service: service, now: now.addingTimeInterval(1))
         XCTAssertEqual(replacement.snapshot?.matches, [])
+        XCTAssertEqual(replacement.snapshot?.results, partial?.results)
+        guard case .completed(let final, _) = LockScreenMatchState.make(snapshot: replacement.snapshot, now: now)
+        else { return XCTFail("Expected a retained final") }
+        XCTAssertEqual(final.id, "47")
         XCTAssertTrue(repository.store(try XCTUnwrap(fallback), for: source, completedIDs: ["42"], partial: partial))
         let failedRequests = RequestRecorder(responses: [:])
         let offline = WidgetRefreshService(api: failedRequests.client(), lockScreen: true)

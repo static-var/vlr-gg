@@ -201,7 +201,9 @@ actor WidgetRefreshCoordinator {
     }
 
     private func refresh(repository: WidgetSnapshotRepository, service: WidgetRefreshService, source: UpcomingMatchesSnapshot, cached disk: UpcomingMatchesSnapshot, envelope: RefreshedSnapshotEnvelope?, now: Date) async -> WidgetRefreshOutcome {
-        let scope = (repository.sourceURL?.absoluteString ?? "") + "|" + (repository.refreshedURL?.absoluteString ?? "") + "|"
+        let family = service.lockScreen ? "lock" : "home"
+        let scope = [family, repository.sourceURL?.absoluteString ?? "", repository.refreshedURL?.absoluteString ?? ""]
+            .joined(separator: "|") + "|"
         let key = scope + source.sourceSignature
         if let task = pending[key] { return await task.value }
         let previous = retries[key]
@@ -213,6 +215,16 @@ actor WidgetRefreshCoordinator {
             : []
         cached.matches.removeAll { knownFinals.contains($0.id) }
         priorPartial?.matches.removeAll { knownFinals.contains($0.id) }
+        if service.lockScreen, memory == nil, let previous {
+            cached.retainFinals(from: previous.fallback, ids: knownFinals)
+            if let retained = previous.partial {
+                if priorPartial == nil {
+                    cached.retainFinals(from: retained, ids: knownFinals)
+                } else {
+                    priorPartial?.retainFinals(from: retained, ids: knownFinals)
+                }
+            }
+        }
         retries = retries.filter { !$0.key.hasPrefix(scope) }
         if let previous {
             let accepted = Retry(
