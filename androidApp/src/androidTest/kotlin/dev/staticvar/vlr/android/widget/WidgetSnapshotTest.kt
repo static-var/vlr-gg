@@ -475,9 +475,13 @@ class WidgetSnapshotTest {
         SnapshotReplaceResult.WRITTEN,
         WidgetSnapshotStore.replaceIfUnchanged(context, afterFinal, json.encodeToString(retry)),
       )
-      val delayed = initial.copy(matchRefreshedAtEpochMillis = now - 1500)
+      val delayed = initial.copy(
+        matchRefreshedAtEpochMillis = now - 1500,
+        scheduleRefreshedAtEpochMillis = now - 1500,
+      )
       assertEquals(SnapshotReplaceResult.STALE, commit(delayed))
       assertEquals(finished.results, read().results)
+      assertEquals(complete.matches, read().matches)
     } finally {
       if (previous == null) file.delete() else file.writeText(previous)
     }

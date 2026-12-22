@@ -110,7 +110,10 @@ internal object WidgetSnapshotStore {
       cached.scheduleRefreshedAtEpochMillis == current.scheduleRefreshedAtEpochMillis
     val useSchedule = when {
       !sameSchedule -> false
-      patchTime == null -> fresh(scheduleTime) && (scheduleTime ?: 0) > (current.scheduleRefreshedAtEpochMillis ?: 0)
+      patchTime == null -> fresh(scheduleTime) && (scheduleTime ?: 0) > maxOf(
+        current.scheduleRefreshedAtEpochMillis ?: 0,
+        current.schedulePatchedAtEpochMillis ?: 0,
+      )
       !fresh(patchTime) -> false
       expected == null || mergePatches -> true
       else -> useFeed && expected.matches == current.matches &&
