@@ -182,7 +182,7 @@ internal object WidgetSnapshotStore {
     val finals = if (completeAfterComplete) selected.results + otherFeed.results else emptyList()
     val finishedIds = when {
       completeAfterComplete -> current.finalIds() + newFinals
-      useFeed && !cached.partialMatchFeed -> cached.finalIds()
+      useFeed -> cached.finalIds()
       else -> emptySet()
     }
     val matches = when {
