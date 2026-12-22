@@ -222,7 +222,7 @@ struct WidgetRefreshService {
               (1...4).contains(teams.count + events.count),
               teams.allSatisfy(validWidgetID), events.allSatisfy(validWidgetID) else { return nil }
 
-        return try await withThrowingTaskGroup(of: (String, [UpcomingMatch]).self) { group in
+        return try await withThrowingTaskGroup(of: (String, [UpcomingMatch?]).self) { group in
             for id in teams {
                 group.addTask {
                     let response: TeamResponse = try await api.get("/api/v1/widgets/teams/\(id)")
@@ -230,7 +230,7 @@ struct WidgetRefreshService {
                         throw WidgetRefreshError.invalidResponse
                     }
                     let matches = [response.live, response.next].compactMap { $0 } + (response.recent ?? [])
-                    return ("team/\(id)", matches.compactMap { match in
+                    return ("team/\(id)", matches.map { match in
                         guard match.teams.count == 2, let side = match.side, match.teams.indices.contains(side),
                               match.teams[side].vlr_team_id ?? id == id else { return nil }
                         return match.lockScreenMatch(event: "")
@@ -244,12 +244,14 @@ struct WidgetRefreshService {
                         throw WidgetRefreshError.invalidResponse
                     }
                     let matches = (response.live ?? []) + (response.upcoming ?? []) + (response.recent ?? [])
-                    return ("event/\(id)", matches.compactMap { $0.lockScreenMatch(event: name) })
+                    return ("event/\(id)", matches.map { $0.lockScreenMatch(event: name) })
                 }
             }
-            var batches: [(String, [UpcomingMatch])] = []
+            var batches: [(String, [UpcomingMatch?])] = []
             for try await batch in group { batches.append(batch) }
-            return batches.sorted { $0.0 < $1.0 }.flatMap(\.1)
+            let rows = batches.sorted { $0.0 < $1.0 }.flatMap(\.1)
+            let matches = rows.compactMap { $0 }
+            return !rows.isEmpty && matches.isEmpty ? nil : matches
         }
     }
 
@@ -271,8 +273,14 @@ struct WidgetRefreshService {
             )
             candidates = remote.compactMap { $0.widgetMatch(lockScreen: lockScreen) }
         }
+        var seen = Set<String>()
         if lockScreen {
-            candidates = candidates.filter { match in
+            candidates = candidates.sorted { $0.feedPriority > $1.feedPriority }
+        }
+        let unique = candidates.filter { seen.insert($0.id).inserted }
+        let matches: [UpcomingMatch]
+        if lockScreen {
+            matches = unique.filter { match in
                 validWidgetID(match.id) && (match.status != .upcoming || (match.startTime ?? .distantFuture) > now)
             }.sorted { left, right in
                 if left.status != right.status {
@@ -283,9 +291,9 @@ struct WidgetRefreshService {
                 }
                 return left.id < right.id
             }
+        } else {
+            matches = unique
         }
-        var seen = Set<String>()
-        let matches = candidates.filter { seen.insert($0.id).inserted }
         let results = matches
             .filter { $0.status == .completed }
             .sorted { ($0.startTime ?? .distantPast) > ($1.startTime ?? .distantPast) }
@@ -360,8 +368,8 @@ struct RemoteMatchPreview: Codable {
             team2: team2.name,
             startTimeEpochMillis: epochMillis(time),
             status: status,
-            score1: team1.score,
-            score2: team2.score,
+            score1: lockScreen ? validMatchScore(team1.score) : team1.score,
+            score2: lockScreen ? validMatchScore(team2.score) : team2.score,
             format: normalizedMatchFormat(series),
             stage: "",
             team1Id: team1.id,
@@ -389,6 +397,18 @@ private func normalizedMatchFormat(_ value: String) -> String {
     return compact
 }
 
+private func validMatchScore(_ score: Int?) -> Int? {
+    score.flatMap { $0 >= 0 ? $0 : nil }
+}
+
+private extension UpcomingMatch {
+    var feedPriority: (Int, Int, Int, Int) {
+        let phase = status == .completed ? 2 : status == .live ? 1 : 0
+        let knownTeams = [team1, team2].filter { widgetField($0) != nil }.count
+        return (phase, knownTeams, score1 != nil && score2 != nil ? 1 : 0, startTimeEpochMillis != nil ? 1 : 0)
+    }
+}
+
 private extension WidgetAPIMatch {
     func lockScreenMatch(event: String) -> UpcomingMatch? {
         guard let id = vlr_match_id, validWidgetID(id), teams.count <= 2,
@@ -398,7 +418,8 @@ private extension WidgetAPIMatch {
             id: id, event: widgetField(tournament) ?? event,
             team1: widgetField(left?.name) ?? "TBD", team2: widgetField(right?.name) ?? "TBD",
             startTimeEpochMillis: epochMillis(start_time), status: status,
-            score1: left?.score, score2: right?.score, format: best_of.map { "BO\($0)" } ?? "",
+            score1: validMatchScore(left?.score), score2: validMatchScore(right?.score),
+            format: best_of.map { "BO\($0)" } ?? "",
             stage: widgetField(stage) ?? widgetField(label) ?? "",
             team1Id: left?.vlr_team_id, team2Id: right?.vlr_team_id,
             team1Tag: widgetField(left?.code), team2Tag: widgetField(right?.code)

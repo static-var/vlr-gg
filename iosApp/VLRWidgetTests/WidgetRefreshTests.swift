@@ -106,7 +106,7 @@ final class WidgetRefreshTests: XCTestCase {
                 [
                   {"id":"100","event":"Masters","series":"Bo3","status":"live","team1":{"id":"88","name":"Alpha","score":1},"team2":{"id":"2","name":"Beta","score":0},"time":"2026-09-12T18:00:00Z","event_id":"5"},
                   {"id":"200","event":"Champions","series":"Bo5","status":"upcoming","team1":{"id":"7","name":"Delta"},"team2":{"id":"8","name":"Epsilon"},"time":"2026-09-13T18:00:00Z","event_id":"6"},
-                  {"id":"250","event":"Future","series":"Bo3","status":"tbd","team1":{"name":"Alpha"},"team2":{"name":"Beta"}},
+                  {"id":"250","event":"Future","series":"Bo3","status":"tbd","team1":{"name":"Alpha","score":-1},"team2":{"name":"Beta"}},
                   {"id":"300","event":"Champions","series":"Bo3","status":"completed","team1":{"id":"7","name":"Delta"},"team2":{"id":"8","name":"Epsilon"},"time":"2026-09-11T18:00:00Z","event_id":"6"}
                 ]
                 """),
@@ -121,6 +121,7 @@ final class WidgetRefreshTests: XCTestCase {
             .refresh(source: source, now: Date(timeIntervalSince1970: 1_789_200_000))
         XCTAssertEqual(lock.matches.map(\.id), ["100", "200", "250"])
         XCTAssertEqual(lock.matches.last?.status, .upcoming)
+        XCTAssertNil(lock.matches.last?.score1)
         XCTAssertEqual(lock.results.map(\.id), ["300"])
         XCTAssertEqual(recorder.requestPaths, [favoriteMatchesPath, favoriteMatchesPath])
         XCTAssertEqual(recorder.requestQueries, ["include_results=false", "include_results=true"])
@@ -445,6 +446,42 @@ final class WidgetRefreshTests: XCTestCase {
             _ = try await WidgetRefreshService(api: recorder.client(), lockScreen: true).refresh(source: snapshot(favorites: ids))
             XCTAssertEqual(recorder.requestPaths, ids.playerIds.isEmpty && ids.teamIds.count == 1
                 ? ["/api/v1/widgets/teams/88", favoriteMatchesPath] : [favoriteMatchesPath])
+        }
+    }
+
+    func testLockScreenUsesFinalOverLiveAndMostCompleteDuplicateBeforeSorting() async throws {
+        let recorder = RequestRecorder(responses: [
+            "/api/v1/widgets/events/77": .ok("""
+                {"event_id":"77","name":"Cup","status":"ongoing","live":[
+                    {"vlr_match_id":"42","status":"live","teams":[]},
+                    {"vlr_match_id":"43","status":"live","teams":[{"name":"Alpha","score":0},{"score":0}]},
+                    {"vlr_match_id":"43","status":"live","teams":[{"name":"Alpha"},{"name":"Beta"}]},
+                    {"vlr_match_id":"43","status":"live","teams":[{"name":"Alpha","score":1},{"name":"Beta","score":0}]},
+                    {"vlr_match_id":"43","status":"live","start_time":"2027-01-15T16:00:00Z","teams":[{"name":"Alpha","score":1},{"name":"Beta","score":0}]}
+                ],"recent":[{"vlr_match_id":"42","status":"completed","teams":[{"name":"Alpha","score":-1},{"name":"Beta","score":2}]}]}
+                """)
+        ])
+        let source = snapshot(favorites: .init(matchIds: [], teamIds: [], eventIds: ["77"], playerIds: []))
+        let refreshed = try await WidgetRefreshService(api: recorder.client(), lockScreen: true).refresh(source: source)
+        XCTAssertEqual(refreshed.results.map(\.id), ["42"])
+        XCTAssertNil(refreshed.results.first?.score1)
+        XCTAssertEqual(refreshed.results.first?.score2, 2)
+        XCTAssertEqual(refreshed.matches.map(\.id), ["43"])
+        XCTAssertEqual(refreshed.matches.first?.team2, "Beta")
+        XCTAssertEqual(refreshed.matches.first?.score1, 1)
+        XCTAssertNotNil(refreshed.matches.first?.startTime)
+    }
+
+    func testOnlyUnusableWidgetRowsTriggerAggregateFallback() async throws {
+        let path = "/api/v1/widgets/teams/88"
+        let source = snapshot(favorites: .init(matchIds: [], teamIds: ["88"], eventIds: [], playerIds: []))
+        for rows in ["[]", #"[{"status":"completed","side":0,"teams":[{},{}]}]"#,
+                     #"[{"status":"completed","vlr_match_id":"42","side":2,"teams":[{},{}]}]"#] {
+            let recorder = RequestRecorder(responses: [
+                path: .ok(#"{"team_id":"88","name":"Alpha","recent":\#(rows)}"#), favoriteMatchesPath: .ok("[]")
+            ])
+            _ = try await WidgetRefreshService(api: recorder.client(), lockScreen: true).refresh(source: source)
+            XCTAssertEqual(recorder.requestPaths, rows == "[]" ? [path] : [path, favoriteMatchesPath])
         }
     }
 
