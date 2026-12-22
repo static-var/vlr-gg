@@ -87,9 +87,11 @@ class FavoriteMatchLogosTest {
     logos.remember(listOf(scheduled))
     val fromFeed = match("swap", "LIVE", now - hour).copy(team1 = "Paper Rex", team2 = "Sentinels", team1Id = "624")
 
-    val filled = logos.fill(snapshot(matches = listOf(fromFeed)), now)
+    val partial = snapshot(matches = emptyList()).copy(matchCandidates = listOf(fromFeed))
+    val filled = logos.fill(partial, now, allowNetwork = false)
 
-    assertEquals("https://owcdn.net/img/prx.png" to "https://owcdn.net/img/sen.png", filled.matches.single().logos)
+    val expected = "https://owcdn.net/img/prx.png" to "https://owcdn.net/img/sen.png"
+    assertEquals(expected, filled.matchCandidates?.single()?.logos)
     assertEquals(emptyList(), requests)
   }
 

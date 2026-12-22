@@ -49,10 +49,11 @@ class FavoriteMatchStateTest {
     val live = upcoming("live", now - hour).copy(status = "LIVE", score1 = 1, score2 = 0, team1Id = "2")
     val partial = EntityMatchFeed(listOf(live), false)
     val both = old.widgetFeeds(old.favorites, partial, true) { error("offline") }
+    assertEquals(false, both.scheduleFetched)
     assertEquals(schedule, both.schedule)
     assertEquals(listOf(live), both.candidates)
     assertEquals(listOf(live), old.widgetFeeds(old.favorites, partial, false) { error("offline") }.schedule)
-    assertEquals(WidgetFeeds(schedule, null), old.widgetFeeds(old.favorites, partial, false) { schedule })
+    assertEquals(WidgetFeeds(schedule, null, true), old.widgetFeeds(old.favorites, partial, false) { schedule })
     val cached = snapshot(schedule + live)
     suspend fun fallback(row: UpcomingWidgetMatch) =
       cached.widgetFeeds(old.favorites, EntityMatchFeed(listOf(row), true), true) { error("offline") }.schedule

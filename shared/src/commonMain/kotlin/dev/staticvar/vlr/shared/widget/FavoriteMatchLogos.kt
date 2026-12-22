@@ -33,17 +33,26 @@ internal class FavoriteMatchLogos(private val client: HttpClient, private val js
     }
   }
 
-  suspend fun fill(snapshot: UpcomingMatchesSnapshot, nowEpochMillis: Long): UpcomingMatchesSnapshot {
+  suspend fun fill(
+    snapshot: UpcomingMatchesSnapshot,
+    nowEpochMillis: Long,
+    allowNetwork: Boolean = true,
+  ): UpcomingMatchesSnapshot {
     val missing = shown(favoriteMatchState(snapshot, nowEpochMillis)).filter { it.team1Logo == null || it.team2Logo == null }
     if (missing.isEmpty()) return snapshot
-    val logos = missing.mapNotNull { match -> lookup(match)?.let { match.id to it } }.toMap()
+    val logos = missing.mapNotNull { match -> lookup(match, allowNetwork)?.let { match.id to it } }.toMap()
     if (logos.isEmpty()) return snapshot
     fun List<UpcomingWidgetMatch>.filled() = map { match -> logos[match.id]?.let(match::with) ?: match }
-    return snapshot.copy(matches = snapshot.matches.filled(), results = snapshot.results.filled())
+    return snapshot.copy(
+      matches = snapshot.matches.filled(),
+      results = snapshot.results.filled(),
+      matchCandidates = snapshot.matchCandidates?.filled(),
+    )
   }
 
-  private suspend fun lookup(match: UpcomingWidgetMatch): LogoIndex? {
+  private suspend fun lookup(match: UpcomingWidgetMatch, allowNetwork: Boolean): LogoIndex? {
     lock.withLock { known[match.id] }?.let { return it }
+    if (!allowNetwork) return null
     val details = try {
       json.decodeFromString<LogoDetails>(client.get(ApiPaths.match(match.id.encodeURLPathPart())).bodyAsText())
     } catch (cancelled: CancellationException) {
