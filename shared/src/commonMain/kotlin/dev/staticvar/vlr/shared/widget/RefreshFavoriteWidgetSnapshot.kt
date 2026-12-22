@@ -72,6 +72,8 @@ internal suspend fun UpcomingMatchesSnapshot.upcomingSchedule(
     fetch()
   } catch (_: Exception) {
     currentCoroutineContext().ensureActive()
-    if (favorites == ids) matches else candidates
+    if (favorites != ids) return candidates
+    val fresh = candidates.associateBy { it.id }
+    matches.map { fresh[it.id] ?: it }
   }
 }
