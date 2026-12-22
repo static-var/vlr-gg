@@ -35,6 +35,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import org.koin.mp.KoinPlatform
 
+private val expiryLock = Any()
+
 internal class FavoriteMatchWidget : GlanceAppWidget() {
   // Exact sizes let team names ellipsize against the real column width instead of the smallest bucket's.
   override val sizeMode: SizeMode = SizeMode.Exact
@@ -60,17 +62,17 @@ internal class FavoriteMatchWidget : GlanceAppWidget() {
     }
   }
 
-  private suspend fun load(context: Context): FavoriteMatchCopy {
+  private suspend fun load(context: Context): FavoriteMatchCopy = withContext(Dispatchers.IO) {
     val json = KoinPlatform.getKoin().get<Json>()
-    val snapshot = withContext(Dispatchers.IO) {
-      WidgetSnapshotStore.read(context)?.let { parseUpcomingMatchesSnapshot(it, json) }
+    // Serialize reads and scheduling across widget instances so an older render cannot replace a newer deadline.
+    synchronized(expiryLock) {
+      val snapshot = WidgetSnapshotStore.read(context)?.let { parseUpcomingMatchesSnapshot(it, json) }
+      val now = System.currentTimeMillis()
+      val state = favoriteMatchState(snapshot, now)
+      val expiry = (state as? FavoriteMatchState.Live)?.let { snapshot?.liveExpiryEpochMillis(it.match.id) }
+      FavoriteMatchExpiryWorker.schedule(context, expiry)
+      FavoriteMatchText(context.localized()).copy(state, snapshot?.spoilersHidden == true, now)
     }
-    val now = System.currentTimeMillis()
-    val state = favoriteMatchState(snapshot, now)
-    if (state is FavoriteMatchState.Live) {
-      snapshot?.liveExpiryEpochMillis(state.match.id)?.let { FavoriteMatchExpiryWorker.schedule(context, it) }
-    }
-    return FavoriteMatchText(context.localized()).copy(state, snapshot?.spoilersHidden == true, now)
   }
 
   override suspend fun providePreview(context: Context, widgetCategory: Int) {
@@ -84,6 +86,11 @@ internal class FavoriteMatchWidget : GlanceAppWidget() {
 
 internal class FavoriteMatchWidgetReceiver : FavoriteSnapshotWidgetReceiver() {
   override val glanceAppWidget: GlanceAppWidget = FavoriteMatchWidget()
+
+  override fun onDisabled(context: Context) {
+    FavoriteMatchExpiryWorker.cancel(context)
+    super.onDisabled(context)
+  }
 }
 
 private fun Context.localized(): Context = createConfigurationContext(Configuration(applicationContext.resources.configuration))

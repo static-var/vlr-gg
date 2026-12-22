@@ -21,24 +21,27 @@ internal class FavoriteMatchExpiryWorker(
 ) : CoroutineWorker(appContext, workerParameters) {
   override suspend fun doWork(): Result {
     if (FavoriteMatchWidgets.hasMatch(applicationContext)) {
-      WidgetSnapshotStore.invalidateDisplay()
       FavoriteMatchWidget().updateAll(applicationContext)
+      WidgetSnapshotStore.invalidateDisplay()
     }
     return Result.success()
   }
 
   companion object {
-    fun schedule(context: Context, expiryEpochMillis: Long) {
+    private const val WORK_NAME = "favorite-match-expiry"
+
+    fun cancel(context: Context) {
+      WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+    }
+
+    fun schedule(context: Context, expiryEpochMillis: Long?) {
+      if (expiryEpochMillis == null || !FavoriteMatchWidgets.hasMatch(context)) return cancel(context)
       val delay = (expiryEpochMillis - System.currentTimeMillis()).coerceAtLeast(0L)
       val request = OneTimeWorkRequest.Builder(FavoriteMatchExpiryWorker::class.java)
         .setInitialDelay(delay, TimeUnit.MILLISECONDS)
         .build()
-      // A late render of an older snapshot must not cancel the next deadline.
-      WorkManager.getInstance(context).enqueueUniqueWork(
-        "favorite-match-expiry-$expiryEpochMillis",
-        ExistingWorkPolicy.KEEP,
-        request,
-      )
+      // An early wake can re-arm the deadline while the previous worker is still running.
+      WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, request)
     }
   }
 }
