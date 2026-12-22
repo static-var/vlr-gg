@@ -124,13 +124,12 @@ internal object WidgetSnapshotStore {
     val matches = when {
       !useSchedule -> current.matches
       mergePatches && expected != null && patchTime != null -> {
-        // Keep removals from either patch and retain partial updates to rows the complete worker did not change.
+        // Apply partial changes only where the complete refresh left the original row unchanged.
         val original = expected.matches.associateBy { it.id }
         val complete = if (partialAfterComplete) current else cached
         val partial = (if (partialAfterComplete) cached else current).matches.associateBy { it.id }
         val merged = complete.matches.mapNotNull { row ->
-          val existing = partial[row.id] ?: return@mapNotNull null
-          if (row == original[row.id]) existing else row
+          if (row == original[row.id]) partial[row.id] else row
         }
         favoriteWidgetMatches(merged, now, current.spoilersHidden)
       }
