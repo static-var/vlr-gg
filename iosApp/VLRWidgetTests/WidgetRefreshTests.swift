@@ -543,7 +543,7 @@ final class WidgetRefreshTests: XCTestCase {
         let cached = source.withRefreshedMatches([liveMatch(score1: 1, score2: 0)], at: now.addingTimeInterval(-900))
         XCTAssertTrue(repository.store(cached, for: source))
         let rows = (0...5).map { index in
-            #"{"vlr_match_id":"\#(42 + index)","status":"completed","teams":[],"start_time":"2027-01-15T15:0\#(index):00Z"}"#
+            #"{"vlr_match_id":"\#(42 + index)","status":"completed","teams":[{"name":"Alpha","score":2},{"name":"Beta","score":1}],"start_time":"2027-01-15T15:0\#(index):00Z"}"#
         }.joined(separator: ",")
         let recorder = RequestRecorder(responses: [
             "/api/v1/widgets/events/77": .ok(#"{"event_id":"77","name":"Cup","status":"ongoing","recent":[\#(rows)]}"#)
@@ -607,6 +607,13 @@ final class WidgetRefreshTests: XCTestCase {
             now: deadline.addingTimeInterval(1800)
         )
         XCTAssertEqual(repeated.snapshot?.matches, [])
+        XCTAssertEqual(partial?.results.first?.score1, 2)
+        var hidden = source
+        hidden.spoilersHidden = true
+        try JSONEncoder().encode(hidden).write(to: url)
+        let redacted = await memory.refresh(repository: unwritable, service: service, now: now)
+        XCTAssertEqual(redacted.snapshot?.results.count, 5)
+        XCTAssertTrue(redacted.snapshot?.results.allSatisfy { $0.score1 == nil && $0.score2 == nil } == true)
     }
 
     func testPartialRefreshFallsBackToCacheAtKickoffBeforeRetry() async throws {

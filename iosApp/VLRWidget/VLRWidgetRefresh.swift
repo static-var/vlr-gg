@@ -424,7 +424,7 @@ struct WidgetRefreshService {
             var partial = updated
             partial.savedAtEpochMillis = source.savedAtEpochMillis
             let finals = Set(results.map(\.id))
-            partial.results = Array(results.prefix(UpcomingMatchesSnapshot.resultLimit))
+            partial.results = Array(updated.results.prefix(UpcomingMatchesSnapshot.resultLimit))
             throw PartialRefresh(completedIDs: finals, snapshot: partial)
         }
         return updated
