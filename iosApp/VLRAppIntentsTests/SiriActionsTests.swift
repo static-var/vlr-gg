@@ -58,8 +58,12 @@ final class SiriActionsTests: XCTestCase {
     }
 
     func testSpoilerCycleRestoresWidgetScoresWithoutChangingScheduleFreshness() async throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: url) }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent(VLRWidgetContract.snapshotFilename)
+        let caches = [VLRWidgetContract.refreshedSnapshotFilename, VLRWidgetContract.lockScreenRefreshFilename]
+            .map { folder.appendingPathComponent($0) }
         let data = Data("""
         {"savedAtEpochMillis":123,"hasFavorites":true,"spoilersHidden":false,
          "favorites":{"matchIds":["42"],"teamIds":[],"eventIds":[],"playerIds":[]},
@@ -72,9 +76,11 @@ final class SiriActionsTests: XCTestCase {
         let source = try JSONDecoder().decode(VLR.UpcomingMatchesSnapshot.self, from: data)
         let matchesJSON = String(decoding: try JSONEncoder().encode(source.matches), as: UTF8.self)
         try data.write(to: url)
+        for cache in caches { try data.write(to: cache) }
         try await WidgetSnapshotStore.setSpoilersHidden(true, matchesJSON: matchesJSON, snapshotURL: url)
         let hidden = try JSONDecoder().decode(VLR.UpcomingMatchesSnapshot.self, from: Data(contentsOf: url))
         XCTAssertTrue(hidden.spoilersHidden)
+        for cache in caches { XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path)) }
         XCTAssertNil(hidden.matches.first?.score1)
         XCTAssertNil(hidden.matches.first?.score2)
         XCTAssertEqual(hidden.results.first?.id, "41")

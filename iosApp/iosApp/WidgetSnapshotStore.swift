@@ -21,11 +21,25 @@ enum WidgetSnapshotStore {
                         if enabled { updated.results = snapshot.results.map { $0.withoutScores() } }
                         try JSONEncoder().encode(updated).write(to: url, options: .atomic)
                     }
+                    if enabled, let snapshotURL { clearRefreshCaches(for: snapshotURL) }
                     reloadHomeWidgets()
                     continuation.resume()
                 } catch {
                     continuation.resume(throwing: error)
                 }
+            }
+        }
+    }
+
+    private static func clearRefreshCaches(for source: URL) {
+        for name in [VLRWidgetContract.refreshedSnapshotFilename, VLRWidgetContract.lockScreenRefreshFilename] {
+            let url = source.deletingLastPathComponent().appendingPathComponent(name)
+            do {
+                try FileManager.default.removeItem(at: url)
+            } catch CocoaError.fileNoSuchFile {
+                continue
+            } catch {
+                logger.error("Unable to clear widget refresh cache: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
@@ -48,6 +62,9 @@ enum WidgetSnapshotStore {
 
             do {
                 try data.write(to: snapshotURL, options: .atomic)
+                if (try? JSONDecoder().decode(UpcomingMatchesSnapshot.self, from: data))?.spoilersHidden == true {
+                    clearRefreshCaches(for: snapshotURL)
+                }
                 reloadHomeWidgets()
             } catch {
                 logger.error("Unable to publish widget snapshot: \(error.localizedDescription, privacy: .public)")

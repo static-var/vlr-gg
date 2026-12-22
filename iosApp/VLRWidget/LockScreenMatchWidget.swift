@@ -13,7 +13,7 @@ struct LockScreenMatchProvider: TimelineProvider {
     init(
         repository: WidgetSnapshotRepository = WidgetSnapshotRepository(
             refreshedURL: VLRWidgetContract.snapshotURL?.deletingLastPathComponent()
-                .appendingPathComponent("lock-screen-match-refreshed.json")
+                .appendingPathComponent(VLRWidgetContract.lockScreenRefreshFilename)
         ),
         refreshService: WidgetRefreshService = WidgetRefreshService(lockScreen: true)
     ) {

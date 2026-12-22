@@ -4,6 +4,7 @@ enum VLRWidgetContract {
     static let appGroupIdentifier = "group.dev.staticvar.vlr.ios"
     static let snapshotFilename = "upcoming-matches.json"
     static let refreshedSnapshotFilename = "upcoming-matches-refreshed.json"
+    static let lockScreenRefreshFilename = "lock-screen-match-refreshed.json"
     static let widgetKind = "dev.staticvar.vlr.upcoming-matches"
     static let teamWidgetKind = "dev.staticvar.vlr.team"
     static let eventWidgetKind = "dev.staticvar.vlr.event"
