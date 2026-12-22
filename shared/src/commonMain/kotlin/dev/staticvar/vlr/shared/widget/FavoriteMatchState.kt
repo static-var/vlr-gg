@@ -22,9 +22,9 @@ public fun favoriteMatchState(snapshot: UpcomingMatchesSnapshot?, nowEpochMillis
   if (!snapshot.hasFavorites) return FavoriteMatchState.NoFavorites
   val matches = snapshot.matchCandidates ?: snapshot.matches
   matches.firstOrNull { match ->
-    match.has(MatchStatus.LIVE) && snapshot.carriedLiveSince[match.id]?.let {
-      nowEpochMillis - it in 0L until CarriedLiveWindowMillis
-    } != false
+    val confirmed = snapshot.carriedLiveSince[match.id] ?: snapshot.matchRefreshedAtEpochMillis
+      ?: snapshot.savedAtEpochMillis.takeIf { it > 0 }
+    match.has(MatchStatus.LIVE) && (confirmed == null || nowEpochMillis - confirmed < CarriedLiveWindowMillis)
   }?.let { return FavoriteMatchState.Live(it) }
   val upcoming = matches.firstOrNull { match ->
     match.has(MatchStatus.UPCOMING) && match.startTimeEpochMillis.let { it == null || it > nowEpochMillis }

@@ -48,6 +48,14 @@ internal class FavoriteWidgetRefreshWorker(
     } catch (error: CancellationException) {
       throw error
     } catch (_: Exception) {
+      WidgetSnapshotStore.invalidateDisplay()
+      try {
+        FavoriteMatchWidgets.updateAll(applicationContext)
+      } catch (error: CancellationException) {
+        throw error
+      } catch (_: Exception) {
+        // The retry also refreshes the display.
+      }
       Result.retry()
     }
   }

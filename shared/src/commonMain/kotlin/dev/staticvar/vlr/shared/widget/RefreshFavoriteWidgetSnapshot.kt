@@ -46,7 +46,7 @@ public suspend fun refreshFavoriteWidgetSnapshot(
     hasFavorites = favorites.hasAny,
     matches = favoriteWidgetMatches(schedule, now, hidden),
     matchCandidates = candidates?.let { favoriteWidgetMatches(it, now, hidden) },
-    matchRefreshedAtEpochMillis = null,
+    matchRefreshedAtEpochMillis = if (hasMatchWidget) now else null,
     partialMatchFeed = feeds.partial,
     carriedLiveSince = feeds.carriedLiveSince,
     results = favoriteWidgetResults(candidates ?: schedule, hidden),
@@ -87,7 +87,10 @@ internal suspend fun UpcomingMatchesSnapshot.widgetFeeds(
 ): WidgetFeeds {
   val previous = if (favorites == ids) (matchCandidates ?: matches) + results else emptyList()
   val byId = (if (favorites == ids) matches else emptyList()).plus(previous).associateBy { it.id }
-  val enriched = feed?.matches?.map { row -> byId[row.id]?.let { row.mergeWith(it, now) } ?: row }
+  val enriched = feed?.matches?.map { row ->
+    val cached = byId[row.id]
+    if (cached != null && cached.status == row.status) row.mergeWith(cached, now) else row
+  }
   val candidates = enriched?.takeIf { feed.complete }
   if (candidates != null && !hasUpcomingWidget) return WidgetFeeds(candidates, candidates, null)
   return try {
@@ -100,6 +103,7 @@ internal suspend fun UpcomingMatchesSnapshot.widgetFeeds(
     if (!feed.complete) {
       val partial = copy(
         carriedLiveSince = emptyMap(),
+        matchRefreshedAtEpochMillis = now,
         hasFavorites = true,
         matchCandidates = favoriteWidgetMatches(usable, now, spoilersHidden),
         results = favoriteWidgetResults(usable, spoilersHidden),
@@ -109,7 +113,7 @@ internal suspend fun UpcomingMatchesSnapshot.widgetFeeds(
     val fresh = usable.associateBy { it.id }
     val omitted = if (feed.complete) emptyList() else previous.filterNot { it.id in fresh }
     val carried = omitted.filter { it.status == "LIVE" }.associate { row ->
-      row.id to (carriedLiveSince[row.id] ?: matchRefreshedAtEpochMillis ?: now)
+      row.id to (carriedLiveSince[row.id] ?: matchRefreshedAtEpochMillis ?: savedAtEpochMillis.takeIf { it > 0 } ?: now)
     }.filterValues { now - it in 0L until CarriedLiveWindowMillis }
     val combined = usable + omitted.filter { it.status != "LIVE" || it.id in carried }
     if (!hasUpcomingWidget || favorites != ids) {

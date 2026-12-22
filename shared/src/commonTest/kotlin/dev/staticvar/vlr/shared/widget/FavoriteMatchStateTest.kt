@@ -69,6 +69,14 @@ class FavoriteMatchStateTest {
     assertEquals(FavoriteMatchState.Live(live), favoriteMatchState(stored, now + 1000))
     val expiry = now + CarriedLiveWindowMillis
     assertEquals(FavoriteMatchState.Upcoming(next), favoriteMatchState(stored, expiry))
+    val unavailable = EntityMatchFeed(listOf(result("old", 10)), false)
+    assertFailsWith<IllegalStateException> {
+      old.widgetFeeds(old.favorites, unavailable, true, expiry) { error("offline") }
+    }
+    assertEquals(FavoriteMatchState.NoMatches, favoriteMatchState(old, expiry))
+    val tbd = EntityMatchFeed(listOf(upcoming("live", null)), false)
+    val undated = stored.widgetFeeds(old.favorites, tbd, true, expiry) { error("offline") }
+    assertEquals("UPCOMING", undated.candidates?.first()?.status)
     val retry = stored.widgetFeeds(old.favorites, partial, true, expiry) { error("offline") }
     assertEquals(listOf(next), retry.candidates)
     val moved = listOf(upcoming("live", now + hour))
@@ -84,13 +92,13 @@ class FavoriteMatchStateTest {
     val final = result("final", now - hour)
     val old = snapshot(emptyList(), listOf(final)).copy(matchCandidates = listOf(live))
     val next = upcoming("next", Long.MAX_VALUE)
-    val partial = old.widgetFeeds(old.favorites, EntityMatchFeed(listOf(next), false), true) { error("offline") }
+    val partial = old.widgetFeeds(old.favorites, EntityMatchFeed(listOf(next), false), true, now) { error("offline") }
     assertEquals(listOf(next, live, final), partial.candidates)
     assertEquals(true, partial.partial)
     val sparse = UpcomingWidgetMatch("live", "", "TBD", "TBD", status = "LIVE")
     for (complete in listOf(true, false)) {
       val feed = EntityMatchFeed(listOf(sparse), complete)
-      val updated = old.widgetFeeds(old.favorites, feed, false) { error("offline") }
+      val updated = old.widgetFeeds(old.favorites, feed, false, now) { error("offline") }
       assertEquals(live, updated.candidates?.first())
     }
   }
