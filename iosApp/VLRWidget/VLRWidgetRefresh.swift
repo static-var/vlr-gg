@@ -249,9 +249,10 @@ struct WidgetRefreshService {
             }
             var batches: [(String, [UpcomingMatch?])] = []
             for try await batch in group { batches.append(batch) }
-            let rows = batches.sorted { $0.0 < $1.0 }.flatMap(\.1)
-            let matches = rows.compactMap { $0 }
-            return !rows.isEmpty && matches.isEmpty ? nil : matches
+            guard !batches.contains(where: { _, rows in !rows.isEmpty && rows.allSatisfy { $0 == nil } }) else {
+                return nil
+            }
+            return batches.sorted { $0.0 < $1.0 }.flatMap(\.1).compactMap { $0 }
         }
     }
 
@@ -263,7 +264,7 @@ struct WidgetRefreshService {
             throw WidgetRefreshError.invalidResponse
         }
 
-        var candidates: [UpcomingMatch]
+        let candidates: [UpcomingMatch]
         if lockScreen, let matches = try? await entityMatches(source.favorites) {
             candidates = matches
         } else {
@@ -277,8 +278,18 @@ struct WidgetRefreshService {
         if lockScreen {
             let groups = Dictionary(grouping: candidates.filter { validWidgetID($0.id) }, by: \.id)
             matches = groups.values.compactMap { rows -> UpcomingMatch? in
-                let eligible = rows.filter { $0.status != .upcoming || ($0.startTime ?? .distantFuture) > now }
+                let eligible = rows.filter { row in
+                    guard let start = row.startTime else { return true }
+                    switch row.status {
+                    case .upcoming: return start > now
+                    case .completed: return start <= now
+                    case .live: return true
+                    }
+                }
                 guard var best = eligible.max(by: { $0.feedPriority < $1.feedPriority }) else { return nil }
+                if best.status == .upcoming, best.startTime == nil {
+                    best.startTimeEpochMillis = eligible.compactMap(\.startTimeEpochMillis).min()
+                }
                 if best.status == .completed, best.startTime == nil {
                     best.startTimeEpochMillis = rows.compactMap { row in
                         guard let start = row.startTime, start <= now else { return nil }
