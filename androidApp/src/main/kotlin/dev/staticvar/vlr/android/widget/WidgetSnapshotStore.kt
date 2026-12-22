@@ -58,7 +58,7 @@ internal object WidgetSnapshotStore {
     val updated = parseUpcomingMatchesSnapshot(replacementJson, codec) ?: return replacementJson
     val previous = parseUpcomingMatchesSnapshot(expectedJson, codec) ?: return replacementJson
     val digest = previous.foregroundScheduleDigest ?: previous.scheduleDigest()
-    return codec.encodeToString(updated.copy(foregroundScheduleDigest = digest, scheduleRefreshedAtEpochMillis = updated.savedAtEpochMillis))
+    return codec.encodeToString(updated.copy(foregroundScheduleDigest = digest))
   }
 
   private fun mergeSnapshot(schedule: String, feed: String, expectedJson: String? = null): String? {
@@ -80,7 +80,7 @@ internal object WidgetSnapshotStore {
     } else {
       cached.foregroundScheduleDigest == foreground
     }
-    val scheduleTime = if (workerWrite) cached.savedAtEpochMillis else cached.scheduleRefreshedAtEpochMillis
+    val scheduleTime = cached.scheduleRefreshedAtEpochMillis
     val useSchedule = sameSchedule && fresh(scheduleTime) &&
       (scheduleTime ?: 0) > (current.scheduleRefreshedAtEpochMillis ?: 0)
     if (!useSchedule && !useFeed) return null

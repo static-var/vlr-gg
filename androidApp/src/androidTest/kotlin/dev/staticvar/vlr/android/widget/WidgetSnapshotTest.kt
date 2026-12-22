@@ -195,6 +195,7 @@ class WidgetSnapshotTest {
     )
     val live = UpcomingWidgetMatch("101", "Cup", "A", "B", status = "LIVE", score1 = 1)
     val worker = source.copy(
+      scheduleRefreshedAtEpochMillis = now,
       matches = listOf(live),
       matchCandidates = listOf(live),
       matchRefreshedAtEpochMillis = now,
@@ -217,7 +218,7 @@ class WidgetSnapshotTest {
       assertNull(read().matchCandidates)
       assertTrue(read().results.isEmpty())
       assertEquals(SnapshotReplaceResult.STALE, WidgetSnapshotStore.replaceIfUnchanged(context, before, json.encodeToString(worker)))
-      write(worker.copy(matchRefreshedAtEpochMillis = now - 3600000))
+      write(worker.copy(matchRefreshedAtEpochMillis = now - 3600000, scheduleRefreshedAtEpochMillis = now - 3600000))
       write(source)
       assertNull(read().matchCandidates)
 
@@ -268,7 +269,9 @@ class WidgetSnapshotTest {
     suspend fun write(value: UpcomingMatchesSnapshot) = WidgetSnapshotStore.writeIfChanged(context, json.encodeToString(value))
     try {
       write(first)
-      assertEquals(SnapshotReplaceResult.WRITTEN, WidgetSnapshotStore.replaceIfUnchanged(context, stored(), json.encodeToString(second)))
+      val refreshed = second.copy(scheduleRefreshedAtEpochMillis = now - 1000)
+      val result = WidgetSnapshotStore.replaceIfUnchanged(context, stored(), json.encodeToString(refreshed))
+      assertEquals(SnapshotReplaceResult.WRITTEN, result)
       write(first.copy(theme = first.theme.copy(monospace = true)))
       assertEquals(second.matches, read().matches)
       assertTrue(read().theme.monospace)
@@ -276,6 +279,7 @@ class WidgetSnapshotTest {
       val before = stored()
       write(second)
       val third = second.copy(
+        scheduleRefreshedAtEpochMillis = now,
         savedAtEpochMillis = now,
         matches = listOf(row.copy(id = "203")),
         matchCandidates = emptyList(),
@@ -299,6 +303,7 @@ class WidgetSnapshotTest {
     val source = UpcomingMatchesSnapshot(
       savedAtEpochMillis = now - 2000,
       clientId = "overlap-test",
+      scheduleRefreshedAtEpochMillis = now - 3000,
       hasFavorites = true,
       favorites = WidgetFavorites(teamIds = listOf("11")),
       matches = listOf(live),
@@ -307,7 +312,11 @@ class WidgetSnapshotTest {
     try {
       WidgetSnapshotStore.writeIfChanged(context, json.encodeToString(source))
       val base = requireNotNull(WidgetSnapshotStore.read(context))
-      val fresh = source.copy(savedAtEpochMillis = now - 1000, matches = emptyList())
+      val fresh = source.copy(
+        savedAtEpochMillis = now - 1000,
+        scheduleRefreshedAtEpochMillis = now - 1500,
+        matches = emptyList(),
+      )
       val fallback = source.copy(
         savedAtEpochMillis = now,
         matchCandidates = listOf(live.copy(id = "302")),
@@ -315,13 +324,24 @@ class WidgetSnapshotTest {
       )
       suspend fun commit(value: UpcomingMatchesSnapshot) =
         WidgetSnapshotStore.replaceIfUnchanged(context, base, json.encodeToString(value))
+      fun read() = json.decodeFromString<UpcomingMatchesSnapshot>(requireNotNull(WidgetSnapshotStore.read(context)))
+      fun checkMerged() {
+        val merged = read()
+        assertEquals(fresh.matches, merged.matches)
+        assertEquals(fresh.scheduleRefreshedAtEpochMillis, merged.scheduleRefreshedAtEpochMillis)
+        assertEquals(fallback.matchCandidates, merged.matchCandidates)
+      }
       assertEquals(SnapshotReplaceResult.WRITTEN, commit(fresh))
       assertEquals(SnapshotReplaceResult.WRITTEN, commit(fallback))
-      val merged = json.decodeFromString<UpcomingMatchesSnapshot>(requireNotNull(WidgetSnapshotStore.read(context)))
-      assertEquals(fresh.matches, merged.matches)
-      assertEquals(fresh.savedAtEpochMillis, merged.scheduleRefreshedAtEpochMillis)
-      assertEquals(fallback.matchCandidates, merged.matchCandidates)
-      assertEquals(SnapshotReplaceResult.STALE, commit(source.copy(savedAtEpochMillis = now)))
+      checkMerged()
+      val late = source.copy(savedAtEpochMillis = now, scheduleRefreshedAtEpochMillis = now)
+      assertEquals(SnapshotReplaceResult.STALE, commit(late))
+
+      file.writeText(base)
+      assertEquals(SnapshotReplaceResult.WRITTEN, commit(fallback))
+      assertEquals(source.scheduleRefreshedAtEpochMillis, read().scheduleRefreshedAtEpochMillis)
+      assertEquals(SnapshotReplaceResult.WRITTEN, commit(fresh))
+      checkMerged()
     } finally {
       if (previous == null) file.delete() else file.writeText(previous)
     }
