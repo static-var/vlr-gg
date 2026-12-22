@@ -66,14 +66,21 @@ private val feedPriority = compareBy<UpcomingWidgetMatch> { it.status == "COMPLE
 
 internal fun List<UpcomingWidgetMatch>.resolveMatchRows(now: Long): List<UpcomingWidgetMatch> =
   groupBy { it.id }.values.mapNotNull { rows ->
-    val best = rows.filter {
+    val pastKickoff = rows.mapNotNull { it.startTimeEpochMillis }.filter { it <= now }.maxOrNull()
+    val eligible = rows.filter {
       when (it.status) {
         "COMPLETED" -> it.startTimeEpochMillis == null || it.startTimeEpochMillis <= now
         "LIVE" -> true
         "UPCOMING" -> it.startTimeEpochMillis == null || it.startTimeEpochMillis > now
         else -> false
       }
-    }.maxWithOrNull(feedPriority) ?: return@mapNotNull null
+    }
+    val ranked = if (pastKickoff == null && eligible.any { it.status != "COMPLETED" }) {
+      eligible.filterNot { it.status == "COMPLETED" }
+    } else {
+      eligible
+    }
+    val best = ranked.maxWithOrNull(feedPriority) ?: return@mapNotNull null
     if (best.status == "UPCOMING" && best.startTimeEpochMillis == null) {
       val kickoff = rows
         .filter { it.status == "UPCOMING" }
@@ -85,7 +92,7 @@ internal fun List<UpcomingWidgetMatch>.resolveMatchRows(now: Long): List<Upcomin
       }
       best.copy(startTimeEpochMillis = kickoff)
     } else if (best.status == "COMPLETED" && best.startTimeEpochMillis == null) {
-      best.copy(startTimeEpochMillis = rows.mapNotNull { it.startTimeEpochMillis }.filter { it <= now }.maxOrNull())
+      best.copy(startTimeEpochMillis = pastKickoff)
     } else {
       best
     }

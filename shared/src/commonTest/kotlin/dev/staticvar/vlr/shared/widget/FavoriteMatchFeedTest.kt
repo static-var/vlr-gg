@@ -55,7 +55,8 @@ class FavoriteMatchFeedTest {
   @Test
   fun preferFinalStatusThenPopulatedSidesForDuplicateMatches() = runTest {
     val ids = WidgetFavorites(teamIds = listOf("2"), eventIds = listOf("4"))
-    assertEquals("COMPLETED", remote.matchFeed(ids)?.matches?.single()?.status)
+    val resolved = requireNotNull(remote.matchFeed(ids)).matches
+    assertEquals("LIVE", favoriteWidgetMatches(resolved, 20, false).single().status)
     val live = requireNotNull(remote.matchFeed(ids.copy(eventIds = listOf("5")))).matches.single()
     assertEquals("A", live.team1)
     assertEquals(1, live.score1)
@@ -68,6 +69,8 @@ class FavoriteMatchFeedTest {
     val final = old.copy(status = "COMPLETED", startTimeEpochMillis = null)
     val live = old.copy(status = "LIVE")
     assertEquals(live, listOf(live, later.copy(status = "COMPLETED")).resolveMatchRows(20).single())
+    assertEquals(final.copy(startTimeEpochMillis = 10), listOf(live, final).resolveMatchRows(20).single())
+    assertEquals(later, listOf(later, final).resolveMatchRows(20).single())
     val known = old.copy(startTimeEpochMillis = null)
     assertEquals(emptyList(), listOf(known, old).resolveMatchRows(20))
     assertEquals(listOf(known), listOf(known).resolveMatchRows(20))
