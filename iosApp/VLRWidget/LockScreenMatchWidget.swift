@@ -59,6 +59,9 @@ struct LockScreenMatchProvider: TimelineProvider {
         snapshot: UpcomingMatchesSnapshot?, now: Date, refreshDate: Date, fallback: UpcomingMatchesSnapshot? = nil
     ) -> Timeline<LockScreenMatchEntry> {
         var active = snapshot
+        if LockScreenMatchState.make(snapshot: active, now: now) == .noMatches, let fallback {
+            active = fallback
+        }
         var entries = [LockScreenMatchEntry(date: now, snapshot: active)]
         var date = now
         while let next = LockScreenMatchState.make(snapshot: active, now: date).expiry(now: date), next > date {

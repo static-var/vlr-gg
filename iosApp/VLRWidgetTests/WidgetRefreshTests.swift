@@ -563,6 +563,10 @@ final class WidgetRefreshTests: XCTestCase {
         XCTAssertEqual(next.date, kickoff)
         XCTAssertEqual(next.snapshot?.matches.first?.id, "42")
         XCTAssertNil(next.snapshot?.matches.first?.score1)
+        let delayed = LockScreenMatchProvider.timeline(
+            snapshot: partial, now: kickoff, refreshDate: deadline, fallback: cached
+        )
+        XCTAssertEqual(delayed.entries.first?.snapshot, cached)
         let expired = await coordinator.refresh(repository: repository, service: service, now: kickoff)
         XCTAssertEqual(expired, .retry(snapshot: cached, refreshAfter: deadline))
         XCTAssertEqual(recorder.requestPaths.count, 3)
