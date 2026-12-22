@@ -58,7 +58,7 @@ enum WidgetSnapshotStore {
                previous.favorites == hidden.favorites, hidden.hasFavorites,
                let data = try? Data(contentsOf: url),
                let cache = try? JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: data),
-               cache.sourceSignature == previous.sourceSignature,
+               cache.sourceSignature == previous.sourceSignature || cache.sourceSignature == hidden.sourceSignature,
                cache.snapshot.savedAtEpochMillis >= hidden.savedAtEpochMillis {
                 let redacted = RefreshedSnapshotEnvelope(
                     sourceSignature: hidden.sourceSignature, snapshot: cache.snapshot.usingConfiguration(from: hidden)
