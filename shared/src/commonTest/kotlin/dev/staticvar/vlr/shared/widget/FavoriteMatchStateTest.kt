@@ -45,11 +45,17 @@ class FavoriteMatchStateTest {
     val candidates = listOf(upcoming("next", now + 2 * hour))
     val old = snapshot(schedule)
     assertEquals(schedule, old.upcomingSchedule(old.favorites, candidates, true) { error("offline") })
-    val live = upcoming("live", now - hour).copy(status = "LIVE")
+    val live = upcoming("live", now - hour).copy(status = "LIVE", score1 = 1, score2 = 0, team1Id = "2")
     val partial = listOf(live)
     assertEquals(partial, old.upcomingSchedule(old.favorites, null, false, partial) { error("offline") })
     assertEquals(schedule, old.upcomingSchedule(old.favorites, null, false, partial) { schedule })
     val cached = snapshot(schedule + live)
+    val sparse = UpcomingWidgetMatch("live", "", "TBD", "TBD", status = "LIVE")
+    val retained = cached.upcomingSchedule(old.favorites, listOf(sparse), true) { error("offline") }
+    assertEquals(schedule + live, retained)
+    val scored = sparse.copy(score1 = 2, score2 = 1)
+    val refreshed = cached.upcomingSchedule(old.favorites, listOf(scored), true) { error("offline") }
+    assertEquals(live.copy(score1 = 2, score2 = 1), refreshed.last())
     val delayed = cached.upcomingSchedule(old.favorites, listOf(upcoming("live", now - hour)), true) { error("offline") }
     assertEquals(schedule + live, delayed)
     val updated = cached.upcomingSchedule(old.favorites, listOf(result("live", now - hour)), true) { error("offline") }

@@ -78,7 +78,32 @@ internal suspend fun UpcomingMatchesSnapshot.upcomingSchedule(
     if (favorites != ids) return candidates
     val fresh = candidates.associateBy { it.id }
     matches.map { cached ->
-      fresh[cached.id]?.takeUnless { cached.status == "LIVE" && it.status == "UPCOMING" } ?: cached
+      fresh[cached.id]?.mergeWith(cached) ?: cached
     }
   }
+}
+
+private fun UpcomingWidgetMatch.mergeWith(cached: UpcomingWidgetMatch): UpcomingWidgetMatch {
+  if (cached.status == "LIVE" && status == "UPCOMING") return cached
+  if (status != cached.status) return this
+  fun compatible(id: String?, oldId: String?, name: String, oldName: String): Boolean =
+    if (id != null && oldId != null) id == oldId else name == "TBD" || oldName == "TBD" || name == oldName
+  if (!compatible(team1Id, cached.team1Id, team1, cached.team1) ||
+    !compatible(team2Id, cached.team2Id, team2, cached.team2)
+  ) return this
+  val completeScore = score1 != null && score2 != null
+  return copy(
+    event = event.ifBlank { cached.event },
+    team1 = team1.takeUnless { it == "TBD" } ?: cached.team1,
+    team2 = team2.takeUnless { it == "TBD" } ?: cached.team2,
+    team1Id = team1Id ?: cached.team1Id,
+    team2Id = team2Id ?: cached.team2Id,
+    team1Logo = team1Logo ?: cached.team1Logo,
+    team2Logo = team2Logo ?: cached.team2Logo,
+    startTimeEpochMillis = startTimeEpochMillis ?: cached.startTimeEpochMillis,
+    score1 = if (completeScore) score1 else cached.score1,
+    score2 = if (completeScore) score2 else cached.score2,
+    format = format.ifBlank { cached.format },
+    stage = stage.ifBlank { cached.stage },
+  )
 }
