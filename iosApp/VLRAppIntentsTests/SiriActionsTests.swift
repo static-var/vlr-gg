@@ -190,6 +190,16 @@ final class SiriActionsTests: XCTestCase {
         XCTAssertEqual(merged.partial?.matches.first?.status, .live)
         XCTAssertEqual(merged.partial?.matches.first?.score1, 13)
 
+        var sparse = liveCache
+        sparse.partial?.matches = source.matches.map { $0.withoutScores() }
+        try data.write(to: url)
+        try JSONEncoder().encode(sparse).write(to: caches[1])
+        var scored = source
+        scored.savedAtEpochMillis = 801
+        try WidgetSnapshotStore.write(JSONEncoder().encode(scored), to: url, configuration: scored)
+        let filled = try JSONDecoder().decode(RefreshedSnapshotEnvelope.self, from: Data(contentsOf: caches[1]))
+        XCTAssertEqual(filled.partial?.matches.first?.score1, 13)
+
         for publishFirst in [true, false] {
             try data.write(to: url)
             try JSONEncoder().encode(envelope).write(to: caches[1])

@@ -67,7 +67,7 @@ enum WidgetSnapshotStore {
                     let finals = cache.completedIDs ?? []
                     fallback.retainFinals(from: cache.snapshot, ids: finals)
                 }
-                let restore = !configuration.spoilersHidden && (previous.spoilersHidden || cache.needsRefresh == true)
+                let restore = !configuration.spoilersHidden && (replaced || previous.spoilersHidden || cache.needsRefresh == true)
                 var partial = cache.partial?.usingConfiguration(from: configuration)
                 if replaced, var retained = partial {
                     let confirmed = Set(fallback.results.map(\.id))
