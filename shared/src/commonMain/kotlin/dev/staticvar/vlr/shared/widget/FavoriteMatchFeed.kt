@@ -72,7 +72,11 @@ internal fun List<UpcomingWidgetMatch>.resolveMatchRows(now: Long): List<Upcomin
       }
     }.maxWithOrNull(feedPriority) ?: return@mapNotNull null
     if (best.status == "UPCOMING" && best.startTimeEpochMillis == null) {
-      val kickoff = rows.filter { it.status == "UPCOMING" }.mapNotNull { it.startTimeEpochMillis }.filter { it > now }.minOrNull()
+      val kickoff = rows
+        .filter { it.status == "UPCOMING" }
+        .mapNotNull { it.startTimeEpochMillis }
+        .filter { it > now }
+        .minOrNull()
       best.copy(startTimeEpochMillis = kickoff)
     } else if (best.status == "COMPLETED" && best.startTimeEpochMillis == null) {
       best.copy(startTimeEpochMillis = rows.mapNotNull { it.startTimeEpochMillis }.filter { it <= now }.maxOrNull())
