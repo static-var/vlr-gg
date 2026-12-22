@@ -25,7 +25,7 @@ class FavoriteMatchFeedTest {
         "/api/v1/widgets/teams/2" -> """{"team_id":"2","name":"B","live":{$row,"status":"ongoing","side":1}}"""
         "/api/v1/widgets/events/3" -> """{"event_id":"3","name":"Cup","status":"ongoing","upcoming":[
           {$row,"status":"upcoming"},{"id":"42","teams":[],"status":"upcoming"},
-          {"vlr_match_id":"456","teams":[],"status":"upcoming","start_time":"2027-01-01T10:00:00Z"}]}"""
+          {"vlr_match_id":"456","teams":[],"status":"upcoming","start_time":"2099-01-01T10:00:00Z"}]}"""
         "/api/v1/widgets/events/4" -> """{"event_id":"4","name":"Cup","status":"completed","recent":[{$row,"status":"completed"}]}"""
         "/api/v1/widgets/events/5" -> """{"event_id":"5","name":"Cup","status":"ongoing","live":[{"vlr_match_id":"123","teams":[],"status":"live"}]}"""
         "/api/v1/widgets/events/6" -> """{"event_id":"6","name":"Cup","status":"upcoming","upcoming":[{"teams":[],"status":"tbd"}]}"""
@@ -58,6 +58,15 @@ class FavoriteMatchFeedTest {
     val live = requireNotNull(remote.matchFeed(ids.copy(eventIds = listOf("5")))).single()
     assertEquals("A", live.team1)
     assertEquals(1, live.score1)
+  }
+
+  @Test
+  fun expiredKickoffsCanDateFinalsButCannotHideRescheduledMatches() {
+    val old = UpcomingWidgetMatch("1", "Cup", "A", "B", startTimeEpochMillis = 10, status = "UPCOMING")
+    val later = old.copy(startTimeEpochMillis = 30)
+    val final = old.copy(status = "COMPLETED", startTimeEpochMillis = null)
+    assertEquals(later, listOf(old, later).resolveMatchRows(20).single())
+    assertEquals(final.copy(startTimeEpochMillis = 10), listOf(old, later, final).resolveMatchRows(20).single())
   }
 
   @Test

@@ -13,6 +13,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlin.time.Clock
 
 // Bound requests per refresh. The combined feed also supports player and individual match favorites.
 private const val MaxWidgetRequests = 4
@@ -43,19 +44,30 @@ internal suspend fun FavoriteWidgetRemote.matchFeed(favorites: WidgetFavorites):
       val rows = (eventRequests + teamRequests).awaitAll().flatten()
       val matches = rows.mapNotNull { it?.toFavoriteMatch() }
       if (rows.isNotEmpty() && matches.isEmpty()) return@coroutineScope null
-      matches.sortedWith(
-        compareByDescending<UpcomingWidgetMatch> { it.status == "COMPLETED" }
-          .thenByDescending { it.status == "LIVE" }
-          .thenByDescending { listOf(it.team1, it.team2).count { name -> name != "TBD" } }
-          .thenByDescending { it.score1 != null && it.score2 != null }
-          .thenByDescending { it.startTimeEpochMillis != null },
-      ).distinctBy { it.id }
+      matches.resolveMatchRows(Clock.System.now().toEpochMilliseconds())
     }
   } catch (_: Exception) {
     currentCoroutineContext().ensureActive()
     null
   }
 }
+
+private val feedPriority = compareBy<UpcomingWidgetMatch> { it.status == "COMPLETED" }
+  .thenBy { it.status == "LIVE" }
+  .thenBy { listOf(it.team1, it.team2).count { name -> name != "TBD" } }
+  .thenBy { it.score1 != null && it.score2 != null }
+  .thenBy { it.startTimeEpochMillis != null }
+
+internal fun List<UpcomingWidgetMatch>.resolveMatchRows(now: Long): List<UpcomingWidgetMatch> =
+  groupBy { it.id }.values.mapNotNull { rows ->
+    val best = rows.filter { it.status != "UPCOMING" || (it.startTimeEpochMillis ?: Long.MAX_VALUE) > now }
+      .maxWithOrNull(feedPriority) ?: return@mapNotNull null
+    if (best.status == "COMPLETED" && best.startTimeEpochMillis == null) {
+      best.copy(startTimeEpochMillis = rows.mapNotNull { it.startTimeEpochMillis }.filter { it <= now }.maxOrNull())
+    } else {
+      best
+    }
+  }
 
 private fun WidgetMatchResponse.toFavoriteMatch(): UpcomingWidgetMatch? {
   val matchId = vlrMatchId?.takeIf(widgetId::matches) ?: return null
