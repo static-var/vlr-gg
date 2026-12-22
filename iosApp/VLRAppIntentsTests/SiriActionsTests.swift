@@ -101,7 +101,11 @@ final class SiriActionsTests: XCTestCase {
             score1: KotlinInt(value: 13),
             score2: KotlinInt(value: 7),
             format: "BO3",
-            stage: "Final"
+            stage: "Final",
+            team1Id: nil,
+            team2Id: nil,
+            team1Logo: nil,
+            team2Logo: nil
         )
     }
 }

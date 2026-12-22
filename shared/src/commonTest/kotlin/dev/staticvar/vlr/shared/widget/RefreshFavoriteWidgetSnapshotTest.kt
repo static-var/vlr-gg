@@ -15,14 +15,15 @@ import kotlin.test.assertEquals
 
 class RefreshFavoriteWidgetSnapshotTest {
   @Test
-  fun emptyWidgetSkipsFavoriteGetAndActiveWidgetExcludesResults() = runTest {
+  fun emptyWidgetSkipsFavoriteGetAndActiveWidgetIncludesResults() = runTest {
     val repository = RecordingFavorites()
 
-    assertEquals(emptyList(), repository.fetchForWidget(hasFavorites = false))
+    assertEquals(emptyList(), repository.fetchForWidget(hasFavorites = false, includeResults = false))
     assertEquals(emptyList(), repository.requests)
 
-    assertEquals(emptyList(), repository.fetchForWidget(hasFavorites = true))
-    assertEquals(listOf(false), repository.requests)
+    assertEquals(emptyList(), repository.fetchForWidget(hasFavorites = true, includeResults = true))
+    assertEquals(emptyList(), repository.fetchForWidget(hasFavorites = true, includeResults = false))
+    assertEquals(listOf(true, false), repository.requests)
   }
 }
 

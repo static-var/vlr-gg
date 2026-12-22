@@ -20,5 +20,7 @@ internal fun widgetModule() = module {
       ignoreUnknownKeys = true
     }
   }
-  single { FavoriteWidgetEngine(FavoriteWidgetRemote(get(), get(WidgetJson)), Clock.System, get(WidgetJson)) }
+  single { FavoriteWidgetRemote(get(), get(WidgetJson)) }
+  single { FavoriteWidgetEngine(get(), Clock.System, get(WidgetJson)) }
+  single { FavoriteMatchLogos(get(), get(WidgetJson)) }
 }

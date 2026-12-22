@@ -30,20 +30,32 @@ internal class FavoriteWidgetRefreshWorker(
     if (parseWidgetSnapshot(currentJson, KoinPlatform.getKoin().get<Json>()) == null) return Result.failure()
 
     return try {
-      val refreshedJson = refreshFavoriteWidgetSnapshot(currentJson)
-      when (WidgetSnapshotStore.replaceIfUnchanged(applicationContext, currentJson, refreshedJson)) {
+      val refreshed = refreshFavoriteWidgetSnapshot(
+        currentJson,
+        hasMatchWidget = FavoriteMatchWidgets.hasMatch(applicationContext),
+        hasUpcomingWidget = FavoriteMatchWidgets.hasUpcoming(applicationContext),
+      )
+      val outcome = if (refreshed.retry) Result.retry() else Result.success()
+      when (WidgetSnapshotStore.replaceIfUnchanged(applicationContext, currentJson, refreshed.json)) {
         SnapshotReplaceResult.WRITTEN -> {
           FavoriteMatchWidgets.updateAll(applicationContext)
-          Result.success()
+          outcome
         }
-        SnapshotReplaceResult.UNCHANGED,
+        SnapshotReplaceResult.UNCHANGED -> outcome
         SnapshotReplaceResult.STALE,
-        -> Result.success()
         SnapshotReplaceResult.FAILED -> Result.retry()
       }
     } catch (error: CancellationException) {
       throw error
     } catch (_: Exception) {
+      WidgetSnapshotStore.invalidateDisplay()
+      try {
+        FavoriteMatchWidgets.updateAll(applicationContext)
+      } catch (error: CancellationException) {
+        throw error
+      } catch (_: Exception) {
+        // The retry also refreshes the display.
+      }
       Result.retry()
     }
   }
