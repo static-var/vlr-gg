@@ -422,7 +422,7 @@ final class WidgetRefreshTests: XCTestCase {
             spoilersHidden: true
         )
         let refreshed = try await WidgetRefreshService(api: recorder.client(authorization: "Bearer key"), lockScreen: true)
-            .refresh(source: source, now: Date(timeIntervalSince1970: 1_799_000_000))
+            .refresh(source: source, now: XCTUnwrap(ISO8601DateFormatter().date(from: "2027-01-15T12:00:00Z")))
         XCTAssertEqual(refreshed.matches.last?.team2, "TBD")
         XCTAssertEqual(recorder.requestPaths.sorted(), ["/api/v1/widgets/events/77", "/api/v1/widgets/teams/88"])
         XCTAssertTrue(recorder.requestQueries.allSatisfy { $0 == nil })
