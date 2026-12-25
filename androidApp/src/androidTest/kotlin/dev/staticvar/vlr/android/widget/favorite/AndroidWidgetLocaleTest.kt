@@ -117,7 +117,8 @@ class AndroidWidgetLocaleTest {
     val locale = locale("de-DE")
     val instant = Instant.parse("2026-10-22T20:00:00Z")
     assertEquals("8:00\u202FPM", locale.instant(instant, TimeSkeleton.HourMinute, TimeZone.UTC))
-    assertTrue(locale.instant(instant, TimeSkeleton.Hour, TimeZone.UTC).endsWith("PM"))
+    val hour = locale.instant(instant, TimeSkeleton.Hour, TimeZone.UTC)
+    assertTrue(hour, Regex("""8[^\d:]*PM""").matches(hour))
   }
 
   @Test
