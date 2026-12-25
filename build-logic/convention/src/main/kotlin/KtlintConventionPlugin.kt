@@ -31,8 +31,7 @@ class KtlintConventionPlugin : Plugin<Project> {
         kotlinGradle {
           val runsKtlint = shouldRunKtlint()
           if (this@with == rootProject) {
-            target("**/*.gradle.kts")
-            targetExclude("**/build/**")
+            target(sourceTree("**/*.gradle.kts"))
           } else {
             target("*.gradle.kts")
           }
@@ -52,8 +51,7 @@ class KtlintConventionPlugin : Plugin<Project> {
           kotlin {
             val runsKtlint = shouldRunKtlint()
             if (this@with == rootProject) {
-              target("**/*.kt")
-              targetExclude("**/build/**")
+              target(sourceTree("**/*.kt"))
             } else {
               target("src/**/*.kt")
             }
@@ -80,6 +78,13 @@ class KtlintConventionPlugin : Plugin<Project> {
       }
     }
   }
+
+  // targetExclude lists every file in the build directories, which invalidates the configuration cache.
+  private fun Project.sourceTree(pattern: String) =
+    fileTree(projectDir) {
+      include(pattern)
+      exclude("**/build/**", ".git/**", ".gradle/**")
+    }
 
   private fun Project.shouldRunKtlint(): Boolean =
     this != rootProject && name != "app"
