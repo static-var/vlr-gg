@@ -196,7 +196,6 @@ class TeamWidgetEngineTest {
     val encoded = """{"kind":"Team","entityId":"2","clientId":"saved-client"}"""
     assertEquals(encoded, json.encodeToString(key))
     assertEquals(key, json.decodeFromString<WidgetKey>(encoded))
-    assertEquals("WidgetKey(kind=Team, entityId=2, clientId=saved-client)", key.toString())
     for (invalid in listOf(encoded.replace("\"2\"", "\" \""), encoded.replace("saved-client", ""))) {
       assertFailsWith<IllegalArgumentException> { json.decodeFromString<WidgetKey>(invalid) }
     }

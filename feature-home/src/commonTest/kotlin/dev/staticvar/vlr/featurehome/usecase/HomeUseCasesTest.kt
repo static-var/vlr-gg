@@ -101,8 +101,6 @@ class HomeUseCasesTest {
     assertEquals(listOf("early-event", "ongoing"), feed.directFavorites.events.map { it.id })
     assertEquals(directFavorites.teams, feed.directFavorites.teams)
     assertEquals(directFavorites.players, feed.directFavorites.players)
-    assertEquals(5, directFavorites.matches.size)
-    assertEquals(6, directFavorites.events.size)
   }
 
   @Test

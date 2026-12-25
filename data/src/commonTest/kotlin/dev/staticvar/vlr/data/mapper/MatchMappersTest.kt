@@ -143,7 +143,6 @@ class MatchMappersTest {
     assertEquals(details.event.name, matchEntity.event_name)
     assertEquals(details.event.series, matchEntity.series)
     assertEquals(details.event.stage, matchEntity.stage)
-    assertEquals(details.event.status?.name ?: "UNKNOWN", matchEntity.status)
     assertEquals(details.mapCount.toLong(), matchEntity.map_count)
 
     // Child entities

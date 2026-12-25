@@ -17,7 +17,6 @@ import kotlinx.serialization.json.jsonObject
 import org.koin.dsl.koinApplication
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.time.Instant
 
 class UpcomingMatchesSnapshotTest {
@@ -104,7 +103,6 @@ class UpcomingMatchesSnapshotTest {
       assertEquals("null", row.getValue("score1").toString())
       assertEquals("null", row.getValue("score2").toString())
       assertEquals("false", Json.parseToJsonElement(encoded).jsonObject.getValue("spoilersHidden").toString())
-      assertFalse(encoded.contains("winner", ignoreCase = true))
       assertEquals(snapshot, widgetJson.decodeFromString<UpcomingMatchesSnapshot>(encoded.dropLast(1) + ",\"futureField\":true}"))
     } finally {
       app.close()

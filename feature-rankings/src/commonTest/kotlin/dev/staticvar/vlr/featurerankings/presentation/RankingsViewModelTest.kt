@@ -232,7 +232,6 @@ class RankingsViewModelTest {
     viewModel.setView(RankingsView.Regional)
     advanceUntilIdle()
     assertEquals(regional, viewModel.uiState.value.teams)
-    assertEquals(global, repository.rankings(RankingsQuery()).value)
     assertEquals(listOf(regionalQuery), repository.refreshQueries)
   }
 

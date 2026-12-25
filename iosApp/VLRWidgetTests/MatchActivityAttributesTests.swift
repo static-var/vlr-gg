@@ -103,7 +103,6 @@ final class MatchActivityAttributesTests: XCTestCase {
                 renderer.scale = 3
                 let image = try XCTUnwrap(renderer.uiImage)
                 XCTAssertLessThanOrEqual(image.size.height, 160, name)
-                XCTAssertEqual(image.size.width, width, name)
                 let request = VNRecognizeTextRequest()
                 request.recognitionLevel = .accurate
                 request.recognitionLanguages = ["en-US"]

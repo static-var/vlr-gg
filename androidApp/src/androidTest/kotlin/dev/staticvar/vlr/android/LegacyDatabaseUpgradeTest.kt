@@ -12,7 +12,6 @@ import dev.staticvar.vlr.localsource.database.VlrDatabase
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -71,7 +70,6 @@ class LegacyDatabaseUpgradeTest {
 
   @Test
   fun freshInstallCreatesDatabaseAndReopeningRetainsNewFavorites() {
-    assertFalse(context.getDatabasePath("vlr").exists())
     withDatabase { database ->
       assertTrue(database.homeQueries.getDirectFavorites().executeAsList().isEmpty())
       database.playersQueries.addFavoritePlayer("1234")

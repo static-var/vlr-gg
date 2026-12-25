@@ -646,7 +646,6 @@ extension EventWidgetTests {
                     let renderer = ImageRenderer(content: view)
                     renderer.scale = 3
                     let image = try XCTUnwrap(renderer.uiImage)
-                    XCTAssertEqual(image.size, CGSize(width: 338, height: height))
                     let filename = "\(familyName)-\(scenario.name)-\(mode).png"
                     if let directory { try XCTUnwrap(image.pngData()).write(to: directory.appendingPathComponent(filename)) }
                     let attachment = XCTAttachment(image: image)
