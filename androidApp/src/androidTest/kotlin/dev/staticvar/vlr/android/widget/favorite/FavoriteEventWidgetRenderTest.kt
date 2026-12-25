@@ -523,7 +523,7 @@ class FavoriteEventWidgetRenderTest(
     cases += "live-bo5-bitmaps" to cases.first { it.first == "live-bo5" }.second
     val longChampion = records.getValue("finished-prizes").toString().replace("\"LOUD\"", "\"$LongChampion\"")
     cases += "finished-long-champion" to engine.project(request, StoredWidgetRecord(longChampion), locale).frame
-    return cases.map { (name, frame) ->
+    return cases.mapConcurrently { (name, frame) ->
       val bitmap = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888).apply {
         eraseColor(context.getColor(R.color.glance_colorPrimary))
       }

@@ -528,7 +528,7 @@ class FavoriteTeamWidgetRenderTest(
       )
       cases += "upcoming-long" to frame.copy(medium = longNames(frame.medium), large = longNames(frame.large))
     }
-    return cases.map { (name, frame) ->
+    return cases.mapConcurrently { (name, frame) ->
       val bitmap = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888).apply {
         eraseColor(context.getColor(R.color.glance_colorPrimary))
       }

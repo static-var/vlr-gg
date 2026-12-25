@@ -11,6 +11,9 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.staticvar.vlr.shared.widget.favorite.FavoriteWidgetFrame
 import dev.staticvar.vlr.shared.widget.favorite.LogoMark
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -99,6 +102,10 @@ internal class WidgetTextExpectations {
     }
   }
 }
+
+/** Glance composes on a clock of about 5 frames per second, so renders wait side by side instead of in turn. */
+internal suspend fun <T, R> Iterable<T>.mapConcurrently(render: suspend (T) -> R): List<R> =
+  coroutineScope { map { async { render(it) } }.awaitAll() }
 
 internal fun inspectFavoriteWidgetView(
   view: View,
