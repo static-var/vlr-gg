@@ -66,6 +66,8 @@ targets:
     preBuildScripts:
       - name: Build shared framework
         basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(SRCROOT)/iosApp/GeneratedBuildConfig.swift
         script: |
           set -euo pipefail
           USER_HOME="${HOME:-$(eval echo "~${USER:-}")}"
@@ -133,6 +135,8 @@ targets:
     preBuildScripts:
       - name: Generate widget build config
         basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(SRCROOT)/VLRWidget/GeneratedBuildConfig.swift
         script: |
           set -euo pipefail
           export REPO_ROOT="$SRCROOT/.."

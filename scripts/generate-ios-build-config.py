@@ -53,6 +53,10 @@ def generate(repo: Path, destination: Path) -> None:
                f"    static let sentryEnvironment: String = {swift_string(environment)}\n"
                f"    static let sentryEnabled: Bool = {str(enabled).lower()}\n"
                "}\n")
+    # A new modification time makes Xcode recompile, relink, and re-sign the app.
+    if destination.exists() and destination.read_text() == content:
+        destination.chmod(0o600)
+        return
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.touch(mode=0o600, exist_ok=True)
     destination.chmod(0o600)
