@@ -16,6 +16,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class LauncherIconTaskTest {
@@ -61,9 +62,8 @@ class LauncherIconTaskTest {
       assertEquals(ComponentName(context, MainActivity::class.java), task.baseIntent.component)
       assertFalse(activity.isFinishing)
       assertFalse(activity.isDestroyed)
-      instrumentation.runOnMainSync {
-        assertEquals(Stage.RESUMED, ActivityLifecycleMonitorRegistry.getInstance().getLifecycleStageOf(activity))
-      }
+      // A relaunch briefly pauses the activity while LauncherActivity hands off.
+      assertSame(activity, awaitResumedMainActivity())
     }
     try {
       assertPermanentTaskIdentity()
