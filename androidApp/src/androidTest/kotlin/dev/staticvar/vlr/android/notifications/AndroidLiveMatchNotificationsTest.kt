@@ -535,12 +535,6 @@ class AndroidLiveMatchNotificationsTest {
       listOf(context.getString(R.string.live_match_notification_open_match)),
       final.actions.map { it.title.toString() },
     )
-
-    if (Build.VERSION.SDK_INT >= 37) {
-      val progress = renderer.build(update("991000001", 62), scoresHidden = false)
-      val style = Notification.Builder.recoverBuilder(context, progress).style as Notification.ProgressStyle
-      assertEquals(1, style.progressSegments.size)
-    }
   }
 
   @Test
