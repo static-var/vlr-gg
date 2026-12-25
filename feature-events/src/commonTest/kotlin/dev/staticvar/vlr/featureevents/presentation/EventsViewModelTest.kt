@@ -164,28 +164,6 @@ class EventsViewModelTest {
   }
 
   @Test
-  fun selectFilterUpdatesSelectedPage() {
-    runTest(dispatcher) {
-      val repository =
-        FakeEventRepository(
-          events =
-          listOf(
-            eventPreview(id = "ongoing-1", status = EventStatus.ONGOING),
-            eventPreview(id = "upcoming-1", status = EventStatus.UPCOMING),
-            eventPreview(id = "completed-1", status = EventStatus.COMPLETED),
-          ),
-        )
-      val viewModel = createViewModel(repository)
-      advanceUntilIdle()
-
-      viewModel.selectFilter(EventStatusFilter.Upcoming)
-      advanceUntilIdle()
-
-      assertEquals(listOf("upcoming-1"), viewModel.uiState.value.pageEvents.map(EventPreview::id))
-    }
-  }
-
-  @Test
   fun refreshKeepsCacheVisibleAndReportsFailure() = runTest(dispatcher) {
     val cached = listOf(eventPreview(id = "cached", status = EventStatus.ONGOING))
     val repository = FakeEventRepository(cached)

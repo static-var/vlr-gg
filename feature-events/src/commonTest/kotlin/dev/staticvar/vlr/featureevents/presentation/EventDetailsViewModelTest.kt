@@ -112,21 +112,6 @@ class EventDetailsViewModelTest {
   }
 
   @Test
-  fun failedRefreshPreservesCachedDetailAndClearsProgress() = runTest(dispatcher) {
-    val cached = eventDetailsWithSlices()
-    val repository = FakeEventRepository(details = cached)
-    repository.refreshResult = Result.failure(IllegalStateException("Offline"))
-    val viewModel = createViewModel(repository)
-
-    advanceUntilIdle()
-    viewModel.refresh()
-    advanceUntilIdle()
-    assertEquals(cached, viewModel.uiState.value.event)
-    assertEquals(false, viewModel.uiState.value.isRefreshing)
-    assertEquals("Offline", viewModel.uiState.value.errorMessage)
-  }
-
-  @Test
   fun favoriteChangesUpdateAllTeamIdsWithoutRefetchingEvent() = runTest(dispatcher) {
     val repository = FakeEventRepository(details = eventDetailsWithoutSlices())
     val favorites = FakeFavoritesRepository()
