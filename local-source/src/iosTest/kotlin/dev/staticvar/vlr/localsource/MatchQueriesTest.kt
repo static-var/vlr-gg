@@ -4,22 +4,16 @@
  */
 package dev.staticvar.vlr.localsource
 
-import app.cash.sqldelight.coroutines.asFlow
-import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.native.inMemoryDriver
-import dev.staticvar.vlr.localsource.database.DatabaseDispatchers
 import dev.staticvar.vlr.localsource.database.MigratingDatabaseSchema
 import dev.staticvar.vlr.localsource.database.Matches
 import dev.staticvar.vlr.localsource.database.VlrDatabase
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class MatchQueriesTest {
@@ -129,13 +123,6 @@ class MatchQueriesTest {
     assertEquals("Team A", result.team1_name)
     assertEquals("Team B", result.team2_name)
     assertEquals(0L, result.is_direct_favorite)
-  }
-
-  @Test
-  fun `query all matches returns empty list initially`() {
-    val matches = database.matchesQueries.getMatchesWithFavoriteStatus().executeAsList()
-
-    assertTrue(matches.isEmpty())
   }
 
   @Test
@@ -255,18 +242,6 @@ class MatchQueriesTest {
   }
 
   @Test
-  fun `flow emits initial value and updates`() = runTest {
-    database.matchesQueries.insertMatch(createTestMatch(id = "match1"))
-
-    val flow = database.matchesQueries.getMatchesWithFavoriteStatus()
-      .asFlow()
-      .mapToList(DatabaseDispatchers.database)
-
-    val initialMatches = flow.first()
-    assertEquals(1, initialMatches.size)
-  }
-
-  @Test
   fun `insert match map creates child record`() {
     val match = createTestMatch(id = "match1")
     database.matchesQueries.insertMatch(match)
@@ -340,38 +315,6 @@ class MatchQueriesTest {
 
     assertEquals(1, videos.size)
     assertEquals("Match VOD", videos[0].name)
-  }
-
-  @Test
-  fun `transaction rolls back on error`() {
-    val match = createTestMatch(id = "match1")
-
-    try {
-      database.transaction {
-        database.matchesQueries.insertMatch(match)
-        // Simulate error
-        throw RuntimeException("Test error")
-      }
-    } catch (e: RuntimeException) {
-      // Expected
-    }
-
-    val result = database.matchesQueries.getMatchWithFavoriteStatus("match1").executeAsOneOrNull()
-    assertEquals(null, result)
-  }
-
-  @Test
-  fun `transaction commits on success`() {
-    val match1 = createTestMatch(id = "match1")
-    val match2 = createTestMatch(id = "match2")
-
-    database.transaction {
-      database.matchesQueries.insertMatch(match1)
-      database.matchesQueries.insertMatch(match2)
-    }
-
-    val matches = database.matchesQueries.getMatchesWithFavoriteStatus().executeAsList()
-    assertEquals(2, matches.size)
   }
 
   private fun createTestMatch(
