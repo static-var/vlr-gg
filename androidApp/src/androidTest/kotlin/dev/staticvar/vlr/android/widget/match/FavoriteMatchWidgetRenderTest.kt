@@ -26,6 +26,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.staticvar.vlr.android.widget.favorite.FavoriteWidgetSurface
 import dev.staticvar.vlr.android.widget.favorite.WidgetBitmaps
 import dev.staticvar.vlr.android.widget.favorite.favoriteWidgetDescendants
+import dev.staticvar.vlr.android.widget.favorite.mapConcurrently
 import dev.staticvar.vlr.shared.widget.UpcomingMatchesSnapshot
 import dev.staticvar.vlr.shared.widget.UpcomingWidgetMatch
 import dev.staticvar.vlr.shared.widget.WidgetTheme
@@ -167,12 +168,14 @@ class FavoriteMatchWidgetRenderTest {
           eraseColor(context.getColor(R.color.glance_colorPrimary))
         }
         val logos = WidgetBitmaps(mapOf("https://example.test/sentinels.png" to logo, "https://example.test/prx.png" to logo))
-        for ((state, snapshot) in fixtures()) {
-          val copy = text.copy(favoriteMatchState(snapshot, now), snapshot?.spoilersHidden == true, now)
-          for (size in listOf(Compact, Wide, Tall, Launcher, Hub)) {
-            add(render("$state-${size.label}-${if (dark) "dark" else "light"}", copy, logos, size.size, context, configuration))
-          }
-        }
+        val cases = fixtures().flatMap { fixture -> listOf(Compact, Wide, Tall, Launcher, Hub).map { fixture to it } }
+        addAll(
+          cases.mapConcurrently { (fixture, size) ->
+            val (state, snapshot) = fixture
+            val copy = text.copy(favoriteMatchState(snapshot, now), snapshot?.spoilersHidden == true, now)
+            render("$state-${size.label}-${if (dark) "dark" else "light"}", copy, logos, size.size, context, configuration)
+          },
+        )
       }
     }
 

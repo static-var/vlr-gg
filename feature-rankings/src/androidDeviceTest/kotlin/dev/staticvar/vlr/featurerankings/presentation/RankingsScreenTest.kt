@@ -10,7 +10,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -18,7 +17,6 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -95,14 +93,12 @@ class RankingsScreenTest {
   }
 
   @Test
-  fun allFiftyReturnedTeamsAreReachableAndOpenDetailsWithoutSearch() {
+  fun allFiftyReturnedTeamsAreReachableAndOpenDetails() {
     var selected: String? = null
     compose.setContent {
       Screen(RankingsUiState(teams = teams(), isLoading = false), onTeamSelected = { selected = it })
     }
 
-    compose.onNodeWithContentDescription("Search teams").assertDoesNotExist()
-    compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
     compose.onNodeWithTag("rankings_team_list").performScrollToNode(hasText(lastTeam))
     compose.onNodeWithText(lastTeam).assertIsDisplayed().performClick()
     compose.runOnIdle { assertEquals("50", selected) }

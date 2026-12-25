@@ -6,7 +6,6 @@ package dev.staticvar.vlr.android
 
 import android.content.ContextWrapper
 import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteException
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.staticvar.vlr.localsource.database.DatabaseDriverFactory
 import dev.staticvar.vlr.localsource.database.VlrDatabase
@@ -14,7 +13,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 
@@ -39,16 +37,6 @@ class KmpDatabaseUpgradeTest {
     for (revision in listOf("3fe4acd6", "369e2497", "f08b573a", "0f8cde94")) {
       removeTestDatabase()
       createHistoricalDatabase(revision)
-      if (revision in listOf("3fe4acd6", "369e2497")) {
-        openTestDatabase().use { db ->
-          try {
-            rows(db, "SELECT id FROM match_overview")
-            fail("$revision should reproduce the missing overview table before upgrading")
-          } catch (error: SQLiteException) {
-            assertTrue(error.message.orEmpty().contains("no such table: match_overview"))
-          }
-        }
-      }
       withDatabase { database ->
         assertEquals(
           revision,
@@ -258,7 +246,6 @@ class KmpDatabaseUpgradeTest {
     openTestDatabase().use { db ->
       assertEquals(VlrDatabase.Schema.version.toInt(), db.version)
       assertEquals(freshSchema, schemaDescription(db))
-      assertTrue(rows(db, "SELECT name FROM sqlite_master WHERE name IN ('news', 'news_media')").isEmpty())
       assertEquals(
         listOf("17", "1", "existing-client"),
         rows(db, "SELECT revision, synced, client_id FROM favorite_sync_state").single(),

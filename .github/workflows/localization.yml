@@ -13,6 +13,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/
+            /iosApp/**/*.strings
+            /iosApp/**/*.xcstrings
+            /*/src/commonMain/composeResources/values*/
+            /androidApp/src/main/res/values*/
       - name: Validate language coverage and format arguments
         run: python3 scripts/check-localizations.py
       - name: Test translation validation

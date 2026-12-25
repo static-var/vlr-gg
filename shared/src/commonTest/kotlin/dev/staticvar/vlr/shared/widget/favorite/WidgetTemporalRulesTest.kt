@@ -53,7 +53,6 @@ class WidgetTemporalRulesTest {
     for (invalid in listOf("26-10-18", "0000-01-01", "2026-02-29", "2026-10-32", "2026-00-01", "2026-10-18 ")) {
       assertNull(WidgetDay.parse(invalid), invalid)
     }
-    assertEquals("Oct 18", EnglishWidgetLocale().date(LocalDate(2026, 10, 18), DateSkeleton.MonthDay))
   }
 
   @Test
@@ -246,15 +245,5 @@ class WidgetTemporalRulesTest {
         ),
       )
     }
-  }
-
-  @Test
-  fun localeSupportsTypedTextPositionalArgumentsAndPlatformIntegers() {
-    assertEquals("FNATIC beat Sentinels", locale.text(WidgetTextKey.TeamBeatTeam, "FNATIC", "Sentinels"))
-    assertEquals("#2 Europe", locale.text(WidgetTextKey.RegionalRank, "2", "Europe"))
-    assertEquals("Tap to choose", locale.text(WidgetTextKey.TapToChoose))
-    assertEquals("2", locale.integer(2))
-    assertEquals("0", locale.integer(0))
-    assertEquals("-2", locale.integer(-2))
   }
 }

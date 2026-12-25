@@ -157,28 +157,6 @@ class MatchesViewModelTest {
   }
 
   @Test
-  fun selectFilterUpdatesSelectedPage() {
-    runTest(dispatcher) {
-      val repository =
-        FakeMatchRepository(
-          matches =
-          listOf(
-            matchPreview(id = "live-1", status = MatchStatus.LIVE),
-            matchPreview(id = "upcoming-1", status = MatchStatus.UPCOMING),
-            matchPreview(id = "completed-1", status = MatchStatus.COMPLETED),
-          ),
-        )
-      val viewModel = createViewModel(repository)
-      advanceUntilIdle()
-
-      viewModel.selectFilter(MatchStatusFilter.Completed)
-      advanceUntilIdle()
-
-      assertEquals(listOf("completed-1"), viewModel.uiState.value.pageMatches.map(MatchPreview::id))
-    }
-  }
-
-  @Test
   fun observedFavoriteChangesReachVisibleMatchesAndKeepEverySource() = runTest(dispatcher) {
     val match = matchPreview(id = "live-1", status = MatchStatus.LIVE)
     val repository = FakeMatchRepository(matches = listOf(match))

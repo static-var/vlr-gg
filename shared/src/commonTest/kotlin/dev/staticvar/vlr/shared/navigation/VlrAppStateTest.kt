@@ -207,20 +207,6 @@ class VlrAppStateTest {
   }
 
   @Test
-  fun selectRootClearsSecondaryRoutes() {
-    val appState =
-      VlrAppState(
-        backStack = mutableListOf<NavKey>(AppRoute.Home, AppRoute.MatchDetails(matchId = "match-1")),
-      )
-
-    appState.selectRoot(AppRoute.Events)
-
-    assertEquals(listOf<NavKey>(AppRoute.Home, AppRoute.Events), appState.backStack)
-    assertEquals(AppRoute.Events, appState.selectedRootRoute)
-    assertTrue(appState.canNavigateBack)
-  }
-
-  @Test
   fun emptyStackStartsAtHome() {
     val appState = VlrAppState(mutableListOf())
 

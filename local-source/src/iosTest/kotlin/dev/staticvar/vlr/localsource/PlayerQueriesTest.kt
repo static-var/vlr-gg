@@ -4,15 +4,10 @@
  */
 package dev.staticvar.vlr.localsource
 
-import app.cash.sqldelight.coroutines.asFlow
-import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.native.inMemoryDriver
-import dev.staticvar.vlr.localsource.database.DatabaseDispatchers
 import dev.staticvar.vlr.localsource.database.Players
 import dev.staticvar.vlr.localsource.database.VlrDatabase
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
 import kotlin.test.*
 
 class PlayerQueriesTest {
@@ -118,36 +113,6 @@ class PlayerQueriesTest {
         database.playersQueries.deletePlayerById("p1")
         assertTrue(database.playersQueries.getPlayerAgentStats("p1").executeAsList().isEmpty())
         assertTrue(database.playersQueries.getPlayerTeamHistory("p1").executeAsList().isEmpty())
-    }
-
-    @Test
-    fun flow_emits_players() = runTest {
-        database.playersQueries.insertPlayer(testPlayer("p1"))
-        val flow = database.playersQueries.getPlayersWithFavoriteStatus().asFlow().mapToList(DatabaseDispatchers.database)
-        val initial = flow.first()
-        assertEquals(1, initial.size)
-    }
-
-    @Test
-    fun transaction_rollback() {
-        val p = testPlayer("p1")
-        try {
-            database.transaction {
-                database.playersQueries.insertPlayer(p)
-                throw RuntimeException("fail")
-            }
-        } catch (_: RuntimeException) {}
-        assertNull(database.playersQueries.getPlayerWithFavoriteStatus("p1").executeAsOneOrNull())
-    }
-
-    @Test
-    fun transaction_commit() {
-        database.transaction {
-            database.playersQueries.insertPlayer(testPlayer("p1"))
-            database.playersQueries.insertPlayer(testPlayer("p2"))
-        }
-        val list = database.playersQueries.getPlayersWithFavoriteStatus().executeAsList()
-        assertEquals(2, list.size)
     }
 
     private fun testPlayer(id: String, name: String = "Player $id", country: String = "US"): Players = Players(

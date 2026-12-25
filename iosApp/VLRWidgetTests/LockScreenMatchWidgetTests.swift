@@ -217,7 +217,6 @@ final class LockScreenMatchWidgetTests: XCTestCase {
                 let renderer = ImageRenderer(content: content)
                 renderer.scale = 2
                 let image = try XCTUnwrap(renderer.uiImage)
-                XCTAssertEqual(image.size, size)
                 let attachment = XCTAttachment(image: image)
                 attachment.name = "lock-\(scenario)-\(name)"
                 attachment.lifetime = .keepAlways

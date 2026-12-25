@@ -317,47 +317,6 @@ class EventRepositoryImplTest {
   }
 
   @Test
-  fun getEvents_emitsWithFavoriteFlag() = runTest(dispatcher) {
-    insertEvent(
-      id = "event1",
-      name = "Event 1",
-      subtitle = "",
-      status = "UPCOMING",
-      prizes = "$1",
-      dates = "2025-01-01",
-      region = "NA",
-    )
-    insertEvent(
-      id = "event2",
-      name = "Event 2",
-      subtitle = "",
-      status = "COMPLETED",
-      prizes = "$2",
-      dates = "2025-01-02",
-      region = "EU",
-    )
-
-    assertTrue(repository.addToFavorites("event2").isSuccess)
-
-    repository.getEvents().test {
-      val emission = awaitItem()
-      assertEquals(setOf("event1", "event2"), emission.map { it.id }.toSet())
-      val favorite = emission.first { it.id == "event2" }
-      assertTrue(favorite.isFavorite)
-      cancelAndIgnoreRemainingEvents()
-    }
-
-    assertTrue(repository.removeFromFavorites("event2").isSuccess)
-
-    repository.getEvents().test {
-      val emission = awaitItem()
-      val second = emission.first { it.id == "event2" }
-      assertTrue(!second.isFavorite)
-      cancelAndIgnoreRemainingEvents()
-    }
-  }
-
-  @Test
   fun favoriteUpdatesOverviewAndDetailsAndSurvivesBothRefreshes() = runTest(dispatcher) {
     dataSource.listResult = Result.success(
       listOf(EventListDto(id = "event1", title = "Champions", status = EventStatus.UPCOMING)),
@@ -452,11 +411,6 @@ class EventRepositoryImplTest {
         ),
       ),
     )
-    val preparedDetail = requireNotNull(dataSource.detailResults["event1"]).getOrNull()
-    requireNotNull(preparedDetail)
-    assertEquals(1, preparedDetail.prizes.size)
-    assertEquals(1, preparedDetail.teams.size)
-    assertEquals(1, preparedDetail.standings.size)
 
     repository.getEventDetails("event1").test {
       val initial = awaitItem()

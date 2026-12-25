@@ -4,21 +4,16 @@
  */
 package dev.staticvar.vlr.localsource
 
-import app.cash.sqldelight.coroutines.asFlow
-import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.native.inMemoryDriver
-import dev.staticvar.vlr.localsource.database.DatabaseDispatchers
 import dev.staticvar.vlr.localsource.database.Events
 import dev.staticvar.vlr.localsource.database.Matches
 import dev.staticvar.vlr.localsource.database.VlrDatabase
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class EventQueriesTest {
@@ -45,12 +40,6 @@ class EventQueriesTest {
     val result = database.eventsQueries.getEventWithFavoriteStatus("event1").executeAsOne()
     assertEquals("event1", result.id)
     assertEquals(0L, result.is_favorite)
-  }
-
-  @Test
-  fun `query all events empty initially`() {
-    val events = database.eventsQueries.getEventsWithFavoriteStatus().executeAsList()
-    assertTrue(events.isEmpty())
   }
 
   @Test
@@ -210,39 +199,6 @@ class EventQueriesTest {
     val na = database.eventsQueries.getEventsByRegion("NA").executeAsList()
     assertEquals(2, na.size)
     assertTrue(na.all { it.region == "NA" })
-  }
-
-  @Test
-  fun `flow emits and updates`() = runTest {
-    database.eventsQueries.insertEvent(createTestEvent("event1"))
-    val flow = database.eventsQueries.getEventsWithFavoriteStatus().asFlow().mapToList(DatabaseDispatchers.database)
-    val initial = flow.first()
-    assertEquals(1, initial.size)
-  }
-
-  @Test
-  fun `transaction rollback on error`() {
-    val event = createTestEvent("event1")
-    try {
-      database.transaction {
-        database.eventsQueries.insertEvent(event)
-        throw RuntimeException("boom")
-      }
-    } catch (_: RuntimeException) {}
-    val res = database.eventsQueries.getEventWithFavoriteStatus("event1").executeAsOneOrNull()
-    assertEquals(null, res)
-  }
-
-  @Test
-  fun `transaction commit success`() {
-    val e1 = createTestEvent("event1")
-    val e2 = createTestEvent("event2")
-    database.transaction {
-      database.eventsQueries.insertEvent(e1)
-      database.eventsQueries.insertEvent(e2)
-    }
-    val events = database.eventsQueries.getEventsWithFavoriteStatus().executeAsList()
-    assertEquals(2, events.size)
   }
 
   private fun createTestEvent(

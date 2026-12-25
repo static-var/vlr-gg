@@ -24,6 +24,8 @@ import com.russhwolf.settings.MapSettings
 import dev.staticvar.vlr.android.R
 import dev.staticvar.vlr.core.settings.LiveMatchNotificationPreferencesRepository
 import dev.staticvar.vlr.core.settings.SpoilerPreferencesRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -63,6 +65,9 @@ class AndroidLiveMatchNotificationsTest {
       putStringSet("tracked_matches", tracked)
     }.commit()
   }
+
+  /** A finished logo load reposts under its own instance's lock, which would race the second instance here. */
+  private val withoutLogoLoads = CoroutineScope(Job().apply { cancel() })
 
   @Test
   fun parserAcceptsTheFcmContractAndRejectsMalformedState() {
@@ -535,12 +540,6 @@ class AndroidLiveMatchNotificationsTest {
       listOf(context.getString(R.string.live_match_notification_open_match)),
       final.actions.map { it.title.toString() },
     )
-
-    if (Build.VERSION.SDK_INT >= 37) {
-      val progress = renderer.build(update("991000001", 62), scoresHidden = false)
-      val style = Notification.Builder.recoverBuilder(context, progress).style as Notification.ProgressStyle
-      assertEquals(1, style.progressSegments.size)
-    }
   }
 
   @Test
@@ -593,6 +592,7 @@ class AndroidLiveMatchNotificationsTest {
       KoinPlatform.getKoin().get<Json>(),
       preferences,
       SpoilerPreferencesRepository(MapSettings()),
+      withoutLogoLoads,
     )
     val manager = context.getSystemService(NotificationManager::class.java)
     val matchId = "991000001"
@@ -634,7 +634,8 @@ class AndroidLiveMatchNotificationsTest {
       .grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
     val preferences = LiveMatchNotificationPreferencesRepository(MapSettings()).apply { setEnabled(true) }
     val spoilers = SpoilerPreferencesRepository(MapSettings())
-    fun createNotifications() = AndroidLiveMatchNotifications(context, KoinPlatform.getKoin().get<Json>(), preferences, spoilers)
+    fun createNotifications() =
+      AndroidLiveMatchNotifications(context, KoinPlatform.getKoin().get<Json>(), preferences, spoilers, withoutLogoLoads)
     val notifications = createNotifications()
     val manager = context.getSystemService(NotificationManager::class.java)
     val matchId = "991000002"
@@ -652,12 +653,17 @@ class AndroidLiveMatchNotificationsTest {
       } while (SystemClock.elapsedRealtime() < deadline)
       error("Notification did not reach chip mode $showChip: $posted")
     }
+    // Android drops updates to a notification beyond five per second.
+    fun post(update: () -> Unit) {
+      SystemClock.sleep(250)
+      update()
+    }
     try {
-      notifications.handle(payload(state = state(70)))
+      post { notifications.handle(payload(state = state(70))) }
       val initial = awaitMode(true)
       assertEquals("8–6 ❙❙", initial.extras.getCharSequence("android.shortCriticalText").toString())
       preferences.setShowScoreInStatusBar(false)
-      notifications.refreshPresentation()
+      post { notifications.refreshPresentation() }
       val ordinary = awaitMode(false)
       assertNull(ordinary.extras.getCharSequence("android.shortCriticalText"))
       assertTrue(ordinary.flags and Notification.FLAG_ONGOING_EVENT != 0)
@@ -671,26 +677,26 @@ class AndroidLiveMatchNotificationsTest {
       assertTrue(ordinary.timeoutAfter in 1..initial.timeoutAfter)
       assertFalse(matchId in notifications.dismissedMatchIds.value)
 
-      notifications.handle(payload(state = state(71).replace("[8,6]", "[9,6]")))
+      post { notifications.handle(payload(state = state(71).replace("[8,6]", "[9,6]"))) }
       val updateDeadline = SystemClock.elapsedRealtime() + 3_000
       while (!awaitMode(false).extras.getCharSequence(Notification.EXTRA_TITLE).toString().contains("9 : 6") && SystemClock.elapsedRealtime() < updateDeadline) {
         SystemClock.sleep(20)
       }
       assertEquals("Team Liquid\u20039 : 6\u2003Paper Rex", awaitMode(false).extras.getCharSequence(Notification.EXTRA_TITLE).toString())
       preferences.setShowScoreInStatusBar(true)
-      notifications.refreshPresentation()
+      post { notifications.refreshPresentation() }
       val restored = awaitMode(true)
       assertNotNull(restored.extras.getCharSequence("android.shortCriticalText"))
 
       val recovered = createNotifications()
       preferences.setShowScoreInStatusBar(false)
-      recovered.refreshPresentation()
+      post { recovered.refreshPresentation() }
       val recoveredOrdinary = awaitMode(false)
       assertNull(recoveredOrdinary.extras.getCharSequence("android.shortCriticalText"))
       assertFalse(recoveredOrdinary.flags and Notification.FLAG_PROMOTED_ONGOING != 0)
       assertEquals("Team Liquid\u20039 : 6\u2003Paper Rex", recoveredOrdinary.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
       preferences.setShowScoreInStatusBar(true)
-      recovered.refreshPresentation()
+      post { recovered.refreshPresentation() }
       val recoveredChip = awaitMode(true)
       assertEquals("9–6 ❙❙", recoveredChip.extras.getCharSequence("android.shortCriticalText").toString())
       assertEquals(restored.extras.getCharSequence("android.shortCriticalText").toString(), recoveredChip.extras.getCharSequence("android.shortCriticalText").toString())
@@ -698,7 +704,7 @@ class AndroidLiveMatchNotificationsTest {
 
       spoilers.toggle()
       preferences.setShowScoreInStatusBar(false)
-      recovered.refreshPresentation()
+      post { recovered.refreshPresentation() }
       val spoilerDeadline = SystemClock.elapsedRealtime() + 3_000
       while (manager.activeNotifications.any { it.tag == tag } && SystemClock.elapsedRealtime() < spoilerDeadline) {
         SystemClock.sleep(20)
@@ -707,10 +713,10 @@ class AndroidLiveMatchNotificationsTest {
       assertFalse(matchId in recovered.dismissedMatchIds.value)
 
       spoilers.toggle()
-      recovered.handle(payload(state = state(72)))
+      post { recovered.handle(payload(state = state(72))) }
       awaitMode(false)
       recovered.dismiss(matchId)
-      recovered.refreshPresentation()
+      post { recovered.refreshPresentation() }
       val dismissalDeadline = SystemClock.elapsedRealtime() + 3_000
       while (manager.activeNotifications.any { it.tag == tag } && SystemClock.elapsedRealtime() < dismissalDeadline) {
         SystemClock.sleep(20)

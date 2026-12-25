@@ -24,7 +24,7 @@ class SignupHandlerTest(unittest.TestCase):
             {"db_path": self.database, "limiter": server.RateLimiter()},
         )
         self.http = server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
-        self.thread = threading.Thread(target=self.http.serve_forever, daemon=True)
+        self.thread = threading.Thread(target=self.http.serve_forever, args=(0.01,), daemon=True)
         self.thread.start()
 
     def tearDown(self):

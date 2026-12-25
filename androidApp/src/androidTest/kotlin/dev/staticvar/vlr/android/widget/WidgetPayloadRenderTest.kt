@@ -20,6 +20,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.compose
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.staticvar.vlr.android.R
+import dev.staticvar.vlr.android.widget.favorite.mapConcurrently
 import dev.staticvar.vlr.core.settings.SpoilerPreferencesRepository
 import dev.staticvar.vlr.widget.ScoreWidget
 import java.io.File
@@ -58,8 +59,8 @@ class WidgetPayloadRenderTest {
         val hostContext = instrumentation.context.createConfigurationContext(configuration)
         for (fixture in fixtures()) {
           files.forEach { file -> file.replace(fixture.json?.toByteArray(Charsets.UTF_8)) }
-          for (kind in WidgetKind.entries) {
-            val remote = kind.widget().compose(context, size = kind.size)
+          val remotes = WidgetKind.entries.mapConcurrently { it to it.widget().compose(context, size = it.size) }
+          for ((kind, remote) in remotes) {
             lateinit var view: View
             instrumentation.runOnMainSync {
               view = remote.apply(hostContext, AppWidgetHostView(hostContext))

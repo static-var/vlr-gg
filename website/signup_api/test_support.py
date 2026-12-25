@@ -24,7 +24,7 @@ class SupportAndInboxTest(unittest.TestCase):
     def start(self, handler):
         isolated = type("TestHandler", (handler,), {"db_path": self.database, "limiter": server.RateLimiter()})
         http = server.ThreadingHTTPServer(("127.0.0.1", 0), isolated)
-        thread = threading.Thread(target=http.serve_forever, daemon=True)
+        thread = threading.Thread(target=http.serve_forever, args=(0.01,), daemon=True)
         thread.start()
         self.servers.append((http, thread))
         return http

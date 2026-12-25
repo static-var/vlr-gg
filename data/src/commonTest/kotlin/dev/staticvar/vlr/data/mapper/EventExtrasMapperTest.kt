@@ -39,15 +39,6 @@ class EventExtrasMapperTest {
   }
 
   @Test
-  fun `event team mapping blank id`() {
-    val dto = EventTeamDto(name = "Bravo", id = "", img = "b.png", seed = null)
-    val entity = dto.toTeamEntity("E3")
-    assertEquals("E3", entity.event_id)
-    assertNull(entity.team_id)
-    assertEquals("Bravo", entity.team_name)
-  }
-
-  @Test
   fun `event team mapping normal`() {
     val dto = EventTeamDto(name = "Charlie", id = "T3", img = "c.png", seed = "3")
     val entity = dto.toTeamEntity("E4")

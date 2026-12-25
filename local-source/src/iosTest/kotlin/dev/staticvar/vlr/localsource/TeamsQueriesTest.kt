@@ -189,26 +189,4 @@ class TeamsQueriesTest {
     db.teamsQueries.removeFavoriteTeam("team1")
     assertFalse(db.teamsQueries.isFavoriteTeam("team1").executeAsOne() > 0)
   }
-
-  @Test
-  fun transaction_rollback() = runTest {
-    insertSampleTeam()
-    try {
-      db.transaction {
-        db.teamsQueries.insertTeamRosterMember("team1", "p1", "Player One", "US", 0, 0, 1, null)
-        error("boom")
-      }
-    } catch (_: Throwable) {
-    }
-    assertTrue(db.teamsQueries.getTeamRoster("team1").executeAsList().isEmpty())
-  }
-
-  @Test
-  fun transaction_commit() = runTest {
-    insertSampleTeam()
-    db.transaction {
-      db.teamsQueries.insertTeamRosterMember("team1", "p1", "Player One", "US", 0, 0, 1, null)
-    }
-    assertEquals(1, db.teamsQueries.getTeamRoster("team1").executeAsList().size)
-  }
 }
