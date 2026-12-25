@@ -38,7 +38,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
+
+      - name: Restore Gradle caches from the last release
+        uses: actions/cache@v5
+        with:
+          path: ~/.gradle/caches
+          key: gradle-release-${{ runner.os }}-${{ github.sha }}
+          restore-keys: gradle-release-${{ runner.os }}-
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
